@@ -138,16 +138,16 @@ const ebml = el(Uint8Array.of(0x1a, 0x45, 0xdf, 0xa3), el(Uint8Array.of(0x42, 0x
 const segmentId = Uint8Array.of(0x18, 0x53, 0x80, 0x67);
 const inconnu = Uint8Array.of(0x01, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff);
 const webm = coller(ebml, segmentId, inconnu, cluster);
-const son = tagAudio(webm, "audio/webm;codecs=opus", "GA1 PHYCOL");
+const son = tagAudio(webm, "GA1 PHYCOL");
 assert.equal(lireEtiquetteAudio(son), "GA1 PHYCOL");
 assert.equal(trouver(son, clusterBody) > trouver(webm, clusterBody), true);
-const son2 = tagAudio(son, "audio/webm", "GA1 PHYCOL");
+const son2 = tagAudio(son, "GA1 PHYCOL");
 assert.equal(son2.length, son.length);
-const son3 = tagAudio(son, "audio/webm", "GA50001 ACRSCH");
+const son3 = tagAudio(son, "GA50001 ACRSCH");
 assert.equal(lireEtiquetteAudio(son3), "GA50001 ACRSCH");
 assert.equal(son3.length - son.length, ("GA50001 ACRSCH".length - "GA1 PHYCOL".length) * 2);
 const connu = coller(ebml, segmentId, vintFixe(cluster.length), cluster);
-const sonConnu = tagAudio(connu, "audio/webm", "V445566 MOTFLA");
+const sonConnu = tagAudio(connu, "V445566 MOTFLA");
 assert.equal(lireEtiquetteAudio(sonConnu), "V445566 MOTFLA");
 assert.equal(trouver(sonConnu, clusterBody) > 0, true);
 const mp4Body = Uint8Array.of(9, 8, 7, 6, 5);
@@ -163,13 +163,13 @@ function elBox(type, payload) {
   out.set(payload, 8);
   return out;
 }
-const m4a = tagAudio(mp4, "audio/mp4", "GA50001 PHYCOL");
+const m4a = tagAudio(mp4, "GA50001 PHYCOL");
 assert.equal(lireEtiquetteAudio(m4a), "GA50001 PHYCOL");
 assert.equal(trouver(m4a, mp4Body), trouver(mp4, mp4Body));
-const m4a2 = tagAudio(m4a, "audio/mp4", "GA50001 MOTFLAIAE");
+const m4a2 = tagAudio(m4a, "GA50001 MOTFLAIAE");
 assert.equal(lireEtiquetteAudio(m4a2), "GA50001 MOTFLAIAE");
 assert.equal(trouver(m4a2, mp4Body), trouver(mp4, mp4Body));
-assert.equal(tagAudio(Uint8Array.of(1, 2, 3, 4), "audio/webm", "GA1").length, 4);
+assert.equal(tagAudio(Uint8Array.of(1, 2, 3, 4), "GA1").length, 4);
 
 assert.deepEqual(protocole("ACRSCH").vues, ["tete", "dessus", "croupion"]);
 assert.deepEqual(protocole("ACROLA").optionnelles, ["queue"]);

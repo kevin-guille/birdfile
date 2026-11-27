@@ -39,14 +39,9 @@ const NOTES = {
 const CONSEIL_PREFIX = [
   { prefix: "SYLCAN", vues: ["queue", "tete"], note: NOTES.SYLCAN },
   { prefix: "SYLCON", vues: ["queue", "tete"], note: NOTES.SYLCON },
-  { prefix: "LAITOR", vues: ["aile", "queue", "tete"], note: NOTES.LAN },
-  { prefix: "LANISA", vues: ["aile", "queue", "tete"], note: NOTES.LAN },
-  { prefix: "LANMER", vues: ["aile", "queue", "tete"], note: NOTES.LAN },
-  { prefix: "LANNUB", vues: ["aile", "queue", "tete"], note: NOTES.LAN },
-  { prefix: "LANRIO", vues: ["aile", "queue", "tete"], note: NOTES.LAN },
-  { prefix: "LANSEN", vues: ["aile", "queue", "tete"], note: NOTES.LAN },
-  { prefix: "LANMIN", vues: ["aile", "queue", "tete"], note: NOTES.LAN },
-];
+  ...["LAITOR", "LANISA", "LANMER", "LANNUB", "LANRIO", "LANSEN", "LANMIN"]
+    .map((prefix) => ({ prefix, vues: ["aile", "queue", "tete"], note: NOTES.LAN })),
+].sort((a, b) => b.prefix.length - a.prefix.length);
 
 const REQUIS_KEYS = Object.keys(REQUIS).sort((a, b) => b.length - a.length);
 
@@ -114,11 +109,13 @@ export function protocole(code) {
   return { ...resultat, cri: niveauCri(code) };
 }
 
+function aucune(note = "") {
+  return { niveau: "aucune", vues: [], optionnelles: [], note };
+}
+
 function protocoleVues(code) {
   const c = cleanBague(code);
-  if (!c) {
-    return { niveau: "aucune", vues: [], optionnelles: [], note: "" };
-  }
+  if (!c) return aucune();
   const requis = REQUIS_KEYS.find((k) => c === k || c.startsWith(k));
   if (requis) {
     const optionnelles = requis === "ACRSCH" || requis === "ACROLA" ? ["queue"] : [];
@@ -129,23 +126,15 @@ function protocoleVues(code) {
       note: NOTES[requis] || "",
     };
   }
-  if (c === "MOTFLA") {
-    return { niveau: "aucune", vues: [], optionnelles: [], note: NOTES.MOTFLA };
-  }
-  if (c === "HIPPOL") {
-    return { niveau: "aucune", vues: [], optionnelles: [], note: NOTES.HIPPOL };
-  }
+  if (c === "MOTFLA" || c === "HIPPOL") return aucune(NOTES[c]);
   if (c.startsWith("MOTFLA")) {
     return { niveau: "conseil", vues: ["tete", "face"], optionnelles: [], note: NOTES.MOTSSP };
   }
-  const conseil = CONSEIL_PREFIX
-    .slice()
-    .sort((a, b) => b.prefix.length - a.prefix.length)
-    .find((item) => c.startsWith(item.prefix));
+  const conseil = CONSEIL_PREFIX.find((item) => c.startsWith(item.prefix));
   if (conseil) {
     return { niveau: "conseil", vues: conseil.vues, optionnelles: [], note: conseil.note };
   }
-  return { niveau: "aucune", vues: [], optionnelles: [], note: "" };
+  return aucune();
 }
 
 const CRI_CONSEIL = ["PHYLUS", "PHYBON", "PHYORI", "PHYSIB", "PHYHUM", "PHYINO", "PHYFUS", "PHYDES", "PHYSCH", "PHYBOR"];
@@ -223,7 +212,7 @@ export function vuesManquantes(code, prises) {
 }
 
 function toU8(buffer) {
-  return new Uint8Array(buffer);
+  return buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
 }
 
 export function tagJpeg(buffer, comment) {
@@ -389,6 +378,7 @@ function blocTags(comment) {
 function detailTags(data, el) {
   const noms = [];
   let comment = "";
+  let titre = "";
   for (const tag of niveau1(data, el.contentStart, el.contentEnd).liste) {
     if (!idEq(tag.id, ID_TAG)) continue;
     for (const simple of niveau1(data, tag.contentStart, tag.contentEnd).liste) {
@@ -397,10 +387,11 @@ function detailTags(data, el) {
       const valeur = texteElement(data, simple.contentStart, simple.contentEnd, ID_TAGSTRING);
       if (nom) noms.push(nom);
       if (nom === "COMMENT" && valeur) comment = valeur;
+      if (nom === "TITLE" && valeur && !titre) titre = valeur;
     }
   }
   const notre = noms.length > 0 && noms.every((nom) => nom === "TITLE" || nom === "COMMENT");
-  return { comment, notre };
+  return { comment, titre, notre };
 }
 
 function elementVide(rest) {
@@ -502,18 +493,8 @@ function lireCommentaireWebm(data) {
   let trouve = "";
   for (const el of niveau1(data, segment.contentStart, segment.contentEnd).liste) {
     if (!idEq(el.id, ID_TAGS)) continue;
-    for (const tag of niveau1(data, el.contentStart, el.contentEnd).liste) {
-      if (!idEq(tag.id, ID_TAG)) continue;
-      let titre = "";
-      for (const simple of niveau1(data, tag.contentStart, tag.contentEnd).liste) {
-        if (!idEq(simple.id, ID_SIMPLETAG)) continue;
-        const nom = texteElement(data, simple.contentStart, simple.contentEnd, ID_TAGNAME);
-        const valeur = texteElement(data, simple.contentStart, simple.contentEnd, ID_TAGSTRING);
-        if (nom === "COMMENT" && valeur) trouve = valeur;
-        if (nom === "TITLE" && valeur && !titre) titre = valeur;
-      }
-      if (!trouve && titre) trouve = titre;
-    }
+    const detail = detailTags(data, el);
+    trouve = detail.comment || trouve || detail.titre;
   }
   return trouve;
 }
@@ -630,12 +611,10 @@ function lireCommentaireMp4(data) {
   return trouve;
 }
 
-export function tagAudio(buffer, mime, comment) {
+export function tagAudio(buffer, comment) {
   const bytes = toU8(buffer);
   const text = String(comment || "").slice(0, 200);
   if (!text) return bytes;
-  const indice = String(mime || "").toLowerCase();
-  if (sniffWebm(bytes) && !indice.includes("mp4")) return tagWebm(bytes, text);
   if (sniffMp4(bytes)) return tagMp4(bytes, text);
   if (sniffWebm(bytes)) return tagWebm(bytes, text);
   return bytes;
@@ -648,12 +627,15 @@ export function lireEtiquetteAudio(buffer) {
   return "";
 }
 
+const CRC_TABLE = Array.from({ length: 256 }, (_, n) => {
+  let c = n;
+  for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1));
+  return c >>> 0;
+});
+
 export function crc32(data) {
   let c = -1;
-  for (let i = 0; i < data.length; i++) {
-    c ^= data[i];
-    for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1));
-  }
+  for (let i = 0; i < data.length; i++) c = (c >>> 8) ^ CRC_TABLE[(c ^ data[i]) & 255];
   return (~c) >>> 0;
 }
 
@@ -680,7 +662,7 @@ export function zipParts(files, date) {
   let offset = 0;
   for (const file of files) {
     const name = new TextEncoder().encode(file.name);
-    const data = file.data instanceof Uint8Array ? file.data : new Uint8Array(file.data);
+    const data = toU8(file.data);
     const crc = crc32(data);
     const local = concatBytes([
       u32(0x04034b50),

@@ -85,8 +85,6 @@ header strong img {
   font-size: 16px;
 }
 
-#zip-lieu[hidden] { display: none !important; }
-
 #photo-fichier {
   position: fixed;
   left: 0;
@@ -165,7 +163,7 @@ button:focus-visible {
   background: transparent;
 }
 
-#espece-resultats { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+#espece-resultats, #resultats { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
 
 p.resultat {
   margin: 0;
@@ -215,8 +213,6 @@ p.resultat {
 }
 
 #serie-info:empty { display: none; }
-
-#cri, #memo { width: 100%; margin-top: 12px; }
 
 #cri.primaire {
   background: var(--feuille);
@@ -349,7 +345,7 @@ button:disabled { opacity: 0.45; }
 
 .vue.option { font-weight: 600; }
 
-#libres, #suivante, #effacer-une, #zip, #effacer { width: 100%; margin-top: 12px; }
+#cri, #memo, #libres, #suivante, #effacer-une, #zip, #effacer { width: 100%; margin-top: 12px; }
 
 #effacer, #effacer-une {
   background: var(--feuille);
@@ -380,8 +376,6 @@ nav button[aria-selected="true"] {
   border-color: var(--encre);
 }
 
-#resultats { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
-
 .resultat {
   width: 100%;
   text-align: left;
@@ -411,8 +405,6 @@ nav button[aria-selected="true"] {
   overflow: hidden;
   padding: 0;
 }
-
-#cam[hidden] { display: none !important; }
 
 .cam-top, #cam-hint, #cam-bloque, #apercu-info {
   color: #fff;
@@ -538,8 +530,6 @@ video, #apercu img {
   line-height: 1.35;
 }
 
-#cam-fichier[hidden] { display: none !important; }
-
 @media (orientation: portrait) {
   #cam.fichier #cam-fichier { display: none !important; }
 }
@@ -579,17 +569,14 @@ video, #apercu img {
   z-index: 4;
   background: #000;
   padding: 0;
+  overflow: hidden;
 }
-
-#apercu[hidden] { display: none !important; }
-
-#apercu { overflow: hidden; }
-
-#apercu img { cursor: zoom-in; transition: transform 0.15s ease-out; }
 
 #apercu img.loupe { cursor: zoom-out; }
 
 #apercu img {
+  cursor: zoom-in;
+  transition: transform 0.15s ease-out;
   position: absolute;
   inset: 0;
   width: 100%;

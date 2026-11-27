@@ -132,6 +132,11 @@ function dire(texte) {
   $("msg").textContent = texte || "";
 }
 
+function signaler(texte) {
+  $("cam-hint").textContent = texte;
+  dire(texte);
+}
+
 function esc(value) {
   return String(value ?? "").replace(/[&<>"']/g, (ch) => ({
     "&": "&amp;",
@@ -159,33 +164,19 @@ function lireTous(base) {
   });
 }
 
-function ecrire(base, record) {
+function modifier(base, action) {
   return new Promise((resolve, reject) => {
     const tx = base.transaction("oiseaux", "readwrite");
-    tx.objectStore("oiseaux").put(record);
+    action(tx.objectStore("oiseaux"));
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
     tx.onabort = () => reject(tx.error);
   });
 }
 
-function supprimer(base, bague) {
-  return new Promise((resolve, reject) => {
-    const tx = base.transaction("oiseaux", "readwrite");
-    tx.objectStore("oiseaux").delete(bague);
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
-  });
-}
-
-function vider(base) {
-  return new Promise((resolve, reject) => {
-    const tx = base.transaction("oiseaux", "readwrite");
-    tx.objectStore("oiseaux").clear();
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
-  });
-}
+const ecrire = (base, record) => modifier(base, (store) => store.put(record));
+const supprimer = (base, bague) => modifier(base, (store) => store.delete(bague));
+const vider = (base) => modifier(base, (store) => store.clear());
 
 function compter(oiseaux) {
   const total = { photos: 0, cris: 0, memos: 0, octets: 0, incomplets: 0, crisAbsents: 0 };
@@ -548,16 +539,18 @@ function choisirCode(code) {
   renderBague();
 }
 
-function chargerBague(valeur) {
-  if (state.enreg) return;
-  const etat = etatApresSaisie(state.mode, state.serie, valeur);
+function ouvrirBague(etat, codeSession) {
   state.mode = etat.mode;
   state.serie = etat.serie;
   state.bague = etat.bague;
   state.libres = false;
-  const record = state.oiseaux.get(state.bague);
-  state.code = codeApresOuverture(state.code, record);
+  state.code = codeApresOuverture(codeSession, state.oiseaux.get(state.bague));
   sauverSession();
+}
+
+function chargerBague(valeur) {
+  if (state.enreg) return;
+  ouvrirBague(etatApresSaisie(state.mode, state.serie, valeur), state.code);
   renderBague();
 }
 
@@ -589,13 +582,7 @@ function ouvrirControle() {
 function retourSerie() {
   if (state.enreg) return;
   const etat = etatRetourSerie(state.serie, state.codeSerie);
-  state.mode = etat.mode;
-  state.serie = etat.serie;
-  state.bague = etat.bague;
-  state.libres = false;
-  const record = state.oiseaux.get(state.bague);
-  state.code = codeApresOuverture(etat.code, record);
-  sauverSession();
+  ouvrirBague(etat, etat.code);
   renderBague();
   dire("");
 }
@@ -703,8 +690,7 @@ function activerModeFichier(message) {
   viderReglagesPhoto();
   $("cam-zoom").textContent = "zoom lu sur la photo";
   if (message) {
-    $("cam-hint").textContent = message;
-    dire(message);
+    signaler(message);
   }
   majOrientation();
 }
@@ -953,9 +939,7 @@ async function presenterPhoto(blob, zoomPiste, note, distanceLue = null) {
   bitmap.close();
   const verdict = photoAcceptable(width, height);
   if (!verdict.ok) {
-    const raison = messageRefusPhoto(verdict.raison);
-    $("cam-hint").textContent = raison;
-    dire(raison);
+    signaler(messageRefusPhoto(verdict.raison));
     return;
   }
   const octets = new Uint8Array(await blob.arrayBuffer());
@@ -1059,9 +1043,7 @@ async function recevoirPhoto(file) {
     }
     await presenterPhoto(blob, null, note);
   } catch (error) {
-    const raison = error?.message || "La photo a échoué.";
-    $("cam-hint").textContent = raison;
-    dire(raison);
+    signaler(error?.message || "La photo a échoué.");
   } finally {
     $("photo-fichier").value = "";
     majOrientation();
@@ -1079,9 +1061,7 @@ async function declencher() {
     const zoom = lireZoom(state.cam.track);
     $("cam-zoom").textContent = zoom.zoom == null ? "zoom non lu" : `zoom ${zoom.zoom}`;
     if (!zoom.ok) {
-      const raison = "Le zoom n'est pas à 1. Photo non gardée.";
-      $("cam-hint").textContent = raison;
-      dire(raison);
+      signaler("Le zoom n'est pas à 1. Photo non gardée.");
       return;
     }
     let options;
@@ -1108,9 +1088,7 @@ async function declencher() {
     vibrer(40);
     await presenterPhoto(blob, zoom.zoom, "", distance);
   } catch (error) {
-    const raison = error?.message || "La photo a échoué.";
-    $("cam-hint").textContent = raison;
-    dire(raison);
+    signaler(error?.message || "La photo a échoué.");
   } finally {
     majOrientation();
   }
@@ -1139,9 +1117,7 @@ async function garder() {
     if (avant) record.vues[vueGardee] = avant;
     else delete record.vues[vueGardee];
     if (nouvelle) state.oiseaux.delete(state.bague);
-    const raison = "Photo pas enregistrée. La mémoire est peut-être pleine : exporte, puis efface.";
-    $("cam-hint").textContent = raison;
-    dire(raison);
+    signaler("Photo pas enregistrée. La mémoire est peut-être pleine : exporte, puis efface.");
     return;
   }
   dire(`${state.bague}, ${VUES[vueGardee].label} gardée.`);
@@ -1190,7 +1166,7 @@ async function exporter() {
       const octets = new Uint8Array(await son.blob.arrayBuffer());
       files.push({
         name: chemin,
-        data: tagAudio(octets, son.mime, etiquette(oiseau.bague, oiseau.code, type === "memo" ? "MEMO" : "")),
+        data: tagAudio(octets, etiquette(oiseau.bague, oiseau.code, type === "memo" ? "MEMO" : "")),
       });
       rows.push(ligneArchive(oiseau, {
         vue: type,
@@ -1298,17 +1274,8 @@ function brancher() {
     const bouton = event.target.closest("[data-ouvrir]");
     if (!bouton || state.enreg) return;
     const bague = bouton.dataset.ouvrir;
-    const record = state.oiseaux.get(bague);
-    state.code = codeApresOuverture(state.code, record);
-    if (record?.controle) {
-      state.mode = "controle";
-      state.bague = bague;
-    } else {
-      state.mode = "serie";
-      state.bague = bague;
-      state.serie = bague;
-    }
-    sauverSession();
+    const controle = !!state.oiseaux.get(bague)?.controle;
+    ouvrirBague({ mode: controle ? "controle" : "serie", serie: controle ? state.serie : bague, bague }, state.code);
     onglet("bague");
   });
   $("zip").addEventListener("click", exporter);
@@ -1462,7 +1429,6 @@ async function basculerSon(type) {
       try {
         const tagged = tagAudio(
           new Uint8Array(await brut.arrayBuffer()),
-          brut.type,
           etiquette(state.bague, state.code, reglage.marque),
         );
         garde = new Blob([tagged], { type: brut.type || "audio/webm" });
