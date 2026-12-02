@@ -1,0 +1,3 @@
+# Données brutes et résultats de l'exemple : gardés à l'octet, fins de ligne comprises.
+exemple_MOTFLA/donnees/** -text
+exemple_MOTFLA/resultats/** -text

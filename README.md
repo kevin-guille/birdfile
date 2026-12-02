@@ -16,7 +16,7 @@ Ces fichiers servent ensuite à :
 - décrire une mue, une variation, une sous-espèce possible
 - préparer une fiche d'oiseau en main pour s'entraîner
 
-La page garde les images. La comparaison se fait après.
+La page garde les images. La comparaison se fait après. Un exemple est dans [exemple_MOTFLA](exemple_MOTFLA/) : les cris de 16 Bergeronnettes printanières enregistrées au relâché, mesurés et croisés avec la saisie de baguage.
 
 <table>
   <tr>
@@ -117,6 +117,8 @@ Les photos et les sons sont dans la mémoire du navigateur pour cette adresse, p
 ```
 node logic.test.mjs
 ```
+
+Le script de l'exemple se vérifie avec sa commande de référence, dans [exemple_MOTFLA](exemple_MOTFLA/README.md) : elle doit redonner le dossier `resultats` à l'identique.
 
 ## Limite
 

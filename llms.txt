@@ -13,6 +13,7 @@ La fiche part du numéro de bague. L'espèce est facultative. Les photos de dét
 - [BirdFile](https://kevin-guille.github.io/birdfile/): l'outil, recherche de code et fiche d'oiseau en main.
 - [Description pour les agents](https://kevin-guille.github.io/birdfile/sites.txt): le même résumé, en texte brut.
 - [Code source](https://github.com/kevin-guille/birdfile): le dépôt, le README et les captures.
+- [Exemple d'analyse](https://github.com/kevin-guille/birdfile/tree/main/exemple_MOTFLA): un export BirdFile croisé avec une saisie de baguage, les cris de Bergeronnette printanière mesurés au relâché, et le script qui le fait.
 
 ## Optional
 

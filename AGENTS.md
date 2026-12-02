@@ -6,9 +6,9 @@ La page publique est https://kevin-guille.github.io/birdfile/ . Le README la mon
 
 Les commits locaux sont signés Kevin Guille. Le push se fait depuis le compte kevin-guille, dans le terminal : `git push`, puis le jeton `ghp_` quand le terminal demande `Password for 'https://kevin-guille@github.com'`. Le `.git/config` de ce dépôt laisse les assistants d'identifiants vides pour github.com et fixe le nom `kevin-guille`. Ne pas remettre d'assistant graphique, ni `gh`, ni un autre compte GitHub. Ne pas modifier le git config global.
 
-Les fichiers restent sans chemin personnel, sans nom d'utilisateur Windows, sans modèle de téléphone, sans lieu et sans coordonnées. L'auteur Kevin Guille reste visible.
+Les fichiers restent sans chemin personnel, sans nom d'utilisateur Windows, sans modèle de téléphone, sans lieu précis et sans coordonnées. Le pays peut figurer : il situe les observations. L'auteur Kevin Guille reste visible.
 
-Le README ouvre sur le lien, puis sur à quoi sert le dossier, puis sur l'installation. La liste de codes arrive plus loin. Les trois captures sont dans un tableau d'une seule ligne, largeur 210. Pas de framework, pas de package.json, pas d'intégration continue. La commande de test est `node logic.test.mjs`.
+Le README ouvre sur le lien, puis sur à quoi sert le dossier, puis sur l'installation. À quoi ça sert renvoie vers l'exemple en une phrase. La liste de codes arrive plus loin. Les trois captures sont dans un tableau d'une seule ligne, largeur 210. Pas de framework, pas de package.json, pas d'intégration continue. La commande de test de l'appli est `node logic.test.mjs`. Le seul `requirements.txt` est celui du script de l'exemple.
 
 Les textes lus par un humain (interface, README) n'utilisent ni tiret cadratin, ni tiret demi-cadratin, ni double tiret.
 
@@ -29,3 +29,5 @@ Tout effacer : deux écrans rouges calés sur la zone visible, sous la barre d'a
 Écran : il reste allumé cinq minutes après le dernier toucher (Wake Lock), puis s'éteint normalement. Le bouton Plein soleil, en haut à droite, passe en noir sur blanc avec des textes plus gros, retenu dans le localStorage.
 
 Après un changement de `app.js`, `logic.js`, `app.css` ou `index.html`, augmenter `VERSION` dans `sw.js` et le `?v=` de la feuille de style.
+
+Exemple : `exemple_MOTFLA/` croise un export avec une saisie de baguage et mesure les cris. Ses règles sont dans `exemple_MOTFLA/AGENTS.md`, à lire avant d'y toucher. Le script Python ne fait pas partie de l'appli et ne passe pas par `sw.js`. Un changement des colonnes d'`index.csv`, des noms de vue, du format de `prise` ou de `cleanBague` se reporte dans `exemple_MOTFLA/scripts/birdfile_pipeline.py`, puis la commande de référence de l'exemple se relance. `.gitattributes` garde `exemple_MOTFLA/donnees/` et `exemple_MOTFLA/resultats/` à l'octet, sans conversion des fins de ligne.
