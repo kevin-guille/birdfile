@@ -431,9 +431,9 @@ assert.equal(tropPres(undefined, 0.1, 0.5), false);
 assert.equal(tropPres(0.1, 0, 0.5), false);
 
 // Vues
-assert.deepEqual(Object.keys(VUES), ["tete", "dessus", "croupion", "suscaudales", "aile", "queue", "profil", "face", "plastron"]);
-assert.equal(etiquette("GA1", "", marqueVue("suscaudales")), "GA1 SUSCAUDALES");
-assert.equal(vueSuivante(Object.keys(VUES), ["tete", "dessus", "croupion"], "croupion"), "suscaudales");
+assert.deepEqual(Object.keys(VUES), ["tete", "dessus", "croupion", "aile", "queue", "profil", "face", "plastron", "souscaudales"]);
+assert.equal(etiquette("GA1", "", marqueVue("souscaudales")), "GA1 SOUSCAUDALES");
+assert.equal(vueSuivante(Object.keys(VUES), ["face", "plastron"], "plastron"), "souscaudales");
 
 assert.equal(nomZip(new Date(2026, 10, 8, 7, 5, 59)), "birdfile_20261108_0705.zip");
 assert.equal(horodatagesMedia({ vues: {}, cri: { ts: "x" } }).length, 1);

@@ -1,4 +1,4 @@
-const VERSION = "birdfile-27";
+const VERSION = "birdfile-28";
 const FICHIERS = [
   "./index.html",
   "./app.js",

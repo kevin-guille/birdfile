@@ -56,7 +56,7 @@ Sur la fiche, une recherche puis un appui ajoutent l'espèce. La recherche se bl
 
 Une bague déjà enregistrée se rouvre avec son espèce, même si elle a été retirée. Une bague neuve, sans photo ni audio, garde l'espèce de la série jusqu'à ce retrait.
 
-Sans espèce, les neuf vues sont là : tête, dessus, croupion, sus-caudales, aile droite, queue, profil, face, plastron. Avec une espèce, restent les vues de son protocole, plus celles déjà prises. Ajouter photos n'apparaît que si l'espèce n'a pas de série de vues. Il ouvre ces neuf vues. Reprendre une vue la remplace.
+Sans espèce, les neuf vues sont là : tête, dessus, croupion, aile droite, queue, profil, face, plastron, sous-caudales. Avec une espèce, restent les vues de son protocole, plus celles déjà prises. Ajouter photos n'apparaît que si l'espèce n'a pas de série de vues. Il ouvre ces neuf vues. Reprendre une vue la remplace.
 
 ### Corriger une bague
 

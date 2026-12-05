@@ -4,12 +4,12 @@ export const VUES = {
   tete: { label: "Tête" },
   dessus: { label: "Dessus" },
   croupion: { label: "Croupion" },
-  suscaudales: { label: "Sus-caudales" },
   aile: { label: "Aile droite" },
   queue: { label: "Queue" },
   profil: { label: "Profil" },
   face: { label: "Face" },
   plastron: { label: "Plastron" },
+  souscaudales: { label: "Sous-caudales" },
 };
 
 const REQUIS = {
