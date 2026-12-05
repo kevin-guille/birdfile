@@ -56,13 +56,21 @@ Sur la fiche, une recherche puis un appui ajoutent l'espèce. La recherche se bl
 
 Une bague déjà enregistrée se rouvre avec son espèce, même si elle a été retirée. Une bague neuve, sans photo ni audio, garde l'espèce de la série jusqu'à ce retrait.
 
-Sans espèce, les sept vues sont là : tête, dessus, croupion, aile droite, queue, profil, face. Avec une espèce, restent les vues de son protocole, plus celles déjà prises. Ajouter photos n'apparaît que si l'espèce n'a pas de série de vues. Il ouvre ces sept vues. Reprendre une vue la remplace.
+Sans espèce, les neuf vues sont là : tête, dessus, croupion, sus-caudales, aile droite, queue, profil, face, plastron. Avec une espèce, restent les vues de son protocole, plus celles déjà prises. Ajouter photos n'apparaît que si l'espèce n'a pas de série de vues. Il ouvre ces neuf vues. Reprendre une vue la remplace.
+
+### Corriger une bague
+
+Une fiche qui a déjà une photo ou un son montre Corriger la bague. On écrit le bon numéro, on règle Contrôle, puis Corriger. Les photos, les sons, l'espèce et les heures de prise passent sous le bon numéro. Depuis Export, toucher une bague rouvre sa fiche.
+
+Si le bon numéro a déjà une fiche, elle est complétée, sans rien écraser. Une vue, un cri ou un mémo des deux côtés, ou deux espèces différentes : rien n'est changé, et l'écran dit pourquoi. Une bague corrigée après le dernier ZIP compte comme pas encore dans un ZIP. Le ZIP suivant porte la correction.
 
 ### Photo
 
 La photo se prend à l'horizontale. Le cadre 4:3 occupe toute la hauteur. Le déclencheur est à droite. Le zoom doit être à 1 : sinon l'écran passe sur l'appareil du téléphone.
 
 De près, un téléphone ne fait pas la mise au point sous 10 à 20 cm. Pour la tête ou l'aile, rester à 25 cm au moins, cadrer large, et recadrer ensuite. Sur Android, toucher l'image fait la mise au point à cet endroit.
+
+La page ne change pas d'objectif : le navigateur lui donne l'objectif principal. L'appareil photo du téléphone, lui, passe seul sur l'objectif macro quand le sujet est trop près. Sur Chrome Android, quand le téléphone donne sa distance de mise au point, un bandeau jaune dit Trop près avant la prise, et le bouton Appareil du téléphone passe en jaune. Après une prise dans la page, l'aperçu propose aussi Appareil du téléphone : il refait la même vue avec l'appareil natif. Il passe en jaune si la photo est peut-être floue.
 
 Le cliché gardé est le plus grand 4:3 proposé par l'appareil. Le JPEG n'est pas recompressé. Avant Garder, l'écran montre l'aperçu, la largeur, le zoom, la focale équivalente et un score de netteté. Une photo peut-être floue est signalée, sans être refusée. Toucher l'aperçu ouvre une loupe. Sous 2400 px de large, la page le signale.
 

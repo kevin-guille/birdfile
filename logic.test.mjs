@@ -39,6 +39,9 @@ import {
   horodatagesMedia,
   echelleEstimee,
   barreEchelle,
+  corrigerFiche,
+  tropPres,
+  VUES,
 } from "./logic.js";
 
 assert.equal(crc32(new TextEncoder().encode("123456789")), 0xcbf43926);
@@ -380,6 +383,57 @@ assert.equal(new TextDecoder().decode(extraits[1].data).includes("V445566/cri.we
   assert.deepEqual(etatSauvegarde(oiseaux, "2026-11-08T10:00:00.000Z", "2026-11-08T21:00:00.000Z"), { n: 1, rappel: false });
   assert.deepEqual(etatSauvegarde(oiseaux, "2026-11-09T00:00:00.000Z", "2026-11-09T21:00:00.000Z"), { n: 0, rappel: false });
 }
+
+// Correction après coup
+{
+  const tete = { blob: "photo", ts: "2026-11-08T06:00:00.000Z" };
+  const fiche = { bague: "GA41207", code: "PHYCOL", nom: "Pouillot véloce", latin: "", controle: false, vues: { tete }, cri: { blob: "son", ts: "2026-11-08T06:01:00.000Z" } };
+  const ts = "2026-11-09T10:00:00.000Z";
+  const simple = corrigerFiche(fiche, " ga 41270 ", null, false, ts);
+  assert.equal(simple.fiche.bague, "GA41270");
+  assert.equal(simple.fiche.vues.tete, tete);
+  assert.equal(simple.fiche.cri.blob, "son");
+  assert.equal(simple.fiche.code, "PHYCOL");
+  assert.equal(simple.fiche.modifie, ts);
+  assert.equal(fiche.bague, "GA41207");
+  assert.equal(corrigerFiche(fiche, "GA41207", null, true, ts).fiche.controle, true);
+  assert.equal(corrigerFiche(fiche, "GA41207", null, false, ts).raison, "Rien à corriger.");
+  assert.equal(corrigerFiche(fiche, " - ", null, false, ts).raison, "Écris le bon numéro.");
+  // Une fiche sans média sous le bon numéro est remplacée.
+  assert.equal(corrigerFiche(fiche, "GA41270", { bague: "GA41270", vues: {} }, false, ts).fusion, undefined);
+  // Une fiche avec médias est complétée, sans rien écraser.
+  const cible = { bague: "GA41270", code: "", vues: { aile: { blob: "aile", ts: "2026-11-08T06:02:00.000Z" } }, memo: { blob: "voix", ts: "2026-11-08T06:03:00.000Z" } };
+  const fusion = corrigerFiche(fiche, "GA41270", cible, false, ts);
+  assert.equal(fusion.fusion, true);
+  assert.deepEqual(Object.keys(fusion.fiche.vues).sort(), ["aile", "tete"]);
+  assert.equal(fusion.fiche.cri.blob, "son");
+  assert.equal(fusion.fiche.memo.blob, "voix");
+  assert.equal(fusion.fiche.code, "PHYCOL");
+  assert.equal(fusion.fiche.nom, "Pouillot véloce");
+  const doublon = corrigerFiche(fiche, "GA41270", { bague: "GA41270", vues: { tete }, cri: { blob: "autre", ts } }, false, ts);
+  assert.equal(doublon.fiche, undefined);
+  assert.match(doublon.raison, /tête, cri/);
+  const especes = corrigerFiche(fiche, "GA41270", { ...cible, code: "ACRSCI" }, false, ts);
+  assert.equal(especes.fiche, undefined);
+  assert.match(especes.raison, /ACRSCI/);
+  for (const texte of [doublon.raison, especes.raison]) assert.equal(/[—–]|--/.test(texte), false);
+  // Une correction après le dernier ZIP compte comme pas encore exportée.
+  assert.deepEqual(etatSauvegarde([simple.fiche], "2026-11-08T12:00:00.000Z", "2026-11-09T10:30:00.000Z"), { n: 1, rappel: false });
+  assert.deepEqual(etatSauvegarde([fiche], "2026-11-08T12:00:00.000Z", "2026-11-09T10:30:00.000Z"), { n: 0, rappel: false });
+}
+
+// Trop près pour l'objectif de la page
+assert.equal(tropPres(0.1, 0.1, 0.5), true);
+assert.equal(tropPres(0.11, 0.1, Infinity), true);
+assert.equal(tropPres(0.3, 0.1, 0.5), false);
+assert.equal(tropPres(0.1, 0.1, 0.15), false);
+assert.equal(tropPres(undefined, 0.1, 0.5), false);
+assert.equal(tropPres(0.1, 0, 0.5), false);
+
+// Vues
+assert.deepEqual(Object.keys(VUES), ["tete", "dessus", "croupion", "suscaudales", "aile", "queue", "profil", "face", "plastron"]);
+assert.equal(etiquette("GA1", "", marqueVue("suscaudales")), "GA1 SUSCAUDALES");
+assert.equal(vueSuivante(Object.keys(VUES), ["tete", "dessus", "croupion"], "croupion"), "suscaudales");
 
 assert.equal(nomZip(new Date(2026, 10, 8, 7, 5, 59)), "birdfile_20261108_0705.zip");
 assert.equal(horodatagesMedia({ vues: {}, cri: { ts: "x" } }).length, 1);

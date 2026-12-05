@@ -3,6 +3,7 @@ import {
   barreEchelle,
   cleanBague,
   codeApresOuverture,
+  corrigerFiche,
   criManquant,
   csvIndex,
   echelleEstimee,
@@ -27,6 +28,7 @@ import {
   tagAudio,
   tagJpeg,
   target43,
+  tropPres,
   varianceLaplacien,
   VUES,
   vueSuivante,
@@ -58,6 +60,7 @@ const state = {
   apercuUrl: "",
   choixPhoto: false,
   minis: new Map(),
+  correction: "",
   eveil: null,
   eveilDemande: false,
   eveilMinuterie: 0,
@@ -351,7 +354,13 @@ function renderBague() {
     $(id).disabled = bloque;
   }
   $("libres").hidden = !sansSerie;
-  $("effacer-une").hidden = horodatagesMedia(record).length === 0;
+  const gardee = horodatagesMedia(record).length > 0;
+  if (state.correction !== state.bague || !gardee) state.correction = "";
+  $("effacer-une").hidden = !gardee;
+  $("corriger").hidden = !gardee || !!state.correction;
+  $("corriger").disabled = bloque;
+  $("correction").hidden = !state.correction;
+  $("correction-oui").disabled = bloque;
   $("retirer-espece").disabled = bloque;
   renderEspeceFiche();
   renderSons(proto, record);
@@ -532,6 +541,7 @@ function choisirCode(code) {
   const existant = state.bague && state.oiseaux.get(state.bague);
   if (existant) {
     etiqueterRecord(existant);
+    existant.modifie = new Date().toISOString();
     if (state.base) ecrire(state.base, existant).catch(() => dire("Code pas enregistré."));
   }
   $("espece-recherche").value = "";
@@ -585,6 +595,66 @@ function retourSerie() {
   ouvrirBague(etat, etat.code);
   renderBague();
   dire("");
+}
+
+function majControleCorrection(oui) {
+  const bouton = $("correction-controle");
+  bouton.setAttribute("aria-pressed", oui ? "true" : "false");
+  bouton.textContent = oui ? "Contrôle : oui" : "Contrôle : non";
+}
+
+function ouvrirCorrection() {
+  const record = recordCourant();
+  if (!record || state.enreg) return;
+  state.correction = state.bague;
+  $("correction-bague").value = state.bague;
+  majControleCorrection(!!record.controle);
+  $("correction-info").textContent = "";
+  renderBague();
+  $("correction-bague").focus();
+}
+
+// Le bon numéro reprend la fiche entière, en une transaction : écrit sous le nouveau numéro, retiré de l'ancien.
+async function corriger() {
+  const record = recordCourant();
+  if (!record || state.enreg || !state.base) return;
+  const ancienne = record.bague;
+  const saisie = cleanBague($("correction-bague").value);
+  const controle = $("correction-controle").getAttribute("aria-pressed") === "true";
+  const resultat = corrigerFiche(record, saisie, state.oiseaux.get(saisie) || null, controle, new Date().toISOString());
+  if (!resultat.fiche) {
+    $("correction-info").textContent = resultat.raison;
+    return;
+  }
+  const fiche = resultat.fiche;
+  try {
+    await modifier(state.base, (store) => {
+      store.put(fiche);
+      if (fiche.bague !== ancienne) store.delete(ancienne);
+    });
+  } catch {
+    $("correction-info").textContent = "Correction pas enregistrée. Rien n'est changé.";
+    return;
+  }
+  state.oiseaux.delete(ancienne);
+  state.oiseaux.set(fiche.bague, fiche);
+  state.correction = "";
+  if (fiche.controle && state.mode === "serie") state.codeSerie = state.code;
+  ouvrirBague({
+    mode: fiche.controle ? "controle" : "serie",
+    serie: fiche.controle ? state.serie : fiche.bague,
+    bague: fiche.bague,
+  }, state.code);
+  renderBague();
+  const morceaux = [];
+  if (fiche.bague !== ancienne) {
+    morceaux.push(resultat.fusion
+      ? `${ancienne} ajoutée à ${fiche.bague}, avec ses photos et ses sons.`
+      : `${ancienne} devient ${fiche.bague}, avec ses photos et ses sons.`);
+  }
+  if (!!record.controle !== fiche.controle) morceaux.push(`Contrôle : ${fiche.controle ? "oui" : "non"}.`);
+  if (localStorage.getItem(ZIP_KEY)) morceaux.push("Refais le ZIP.");
+  dire(morceaux.join(" "));
 }
 
 function paysage() {
@@ -666,6 +736,39 @@ function viderReglagesPhoto() {
   $("cam-natif").hidden = true;
   $("cam-echelle").hidden = true;
   $("cam-point").hidden = true;
+  montrerTropPres(false);
+}
+
+function montrerTropPres(oui) {
+  $("cam-pres").hidden = !oui;
+  $("cam-natif").classList.toggle("alerte", oui);
+}
+
+// La page n'a que l'objectif principal. Quand sa mise au point bute sur le minimum, le dire avant la prise.
+// Chrome sur Android relit la distance à chaque getPhotoSettings.
+function lancerSonde(track, ic) {
+  const min = track.getCapabilities ? track.getCapabilities().focusDistance?.min : undefined;
+  if (!(min > 0)) return 0;
+  let plusLoin = 0;
+  let suite = 0;
+  let enCours = false;
+  const active = () => state.cam?.track === track && $("apercu").hidden;
+  return setInterval(async () => {
+    if (enCours || !active()) return;
+    enCours = true;
+    try { await ic.getPhotoSettings?.(); } catch { /* lecture seule */ }
+    enCours = false;
+    if (!active()) return;
+    const brut = track.getSettings ? track.getSettings().focusDistance : undefined;
+    if (brut > plusLoin) plusLoin = brut;
+    suite = tropPres(brut, min, plusLoin) ? suite + 1 : 0;
+    montrerTropPres(suite >= 2);
+  }, 700);
+}
+
+function couperCamera() {
+  clearInterval(state.cam?.sonde);
+  couperFlux(state.cam?.stream);
 }
 
 function preparerEcranPhoto(vueId) {
@@ -682,7 +785,7 @@ function preparerEcranPhoto(vueId) {
 }
 
 function activerModeFichier(message) {
-  couperFlux(state.cam?.stream);
+  couperCamera();
   $("video").srcObject = null;
   state.cam = { mode: "fichier" };
   $("cam").classList.add("fichier");
@@ -759,6 +862,7 @@ async function brancherFlux() {
   $("video").srcObject = stream;
   $("cam-zoom").textContent = zoom.zoom == null ? "zoom non lu" : `zoom ${zoom.zoom}`;
   state.cam = { stream, track, ic, zoom: zoom.zoom, toucher: zoom.toucher, zoomReglable: zoom.zoomReglable };
+  state.cam.sonde = lancerSonde(track, ic);
   $("cam").classList.remove("fichier");
   $("cam-fichier").hidden = true;
   $("cam-natif").hidden = false;
@@ -778,7 +882,7 @@ async function fermerCamera() {
   state.apercuUrl = "";
   state.attente = null;
   state.choixPhoto = false;
-  couperFlux(state.cam?.stream);
+  couperCamera();
   state.cam = null;
   $("video").srcObject = null;
   $("cam").hidden = true;
@@ -930,6 +1034,15 @@ function passerAVue(vueId) {
   majOrientation();
 }
 
+// Même vue, refaite avec l'appareil du téléphone, qui sait passer en macro.
+// Synchrone : le clic doit rester dans le geste pour que le téléphone ouvre l'appareil.
+function passerAuTelephone() {
+  if (!state.cam || state.cam.mode === "fichier" || !paysage()) return;
+  activerModeFichier("");
+  passerAVue(state.vueEnCours);
+  ouvrirFichierPhoto();
+}
+
 async function presenterPhoto(blob, zoomPiste, note, distanceLue = null) {
   const bitmap = await createImageBitmap(blob);
   const width = bitmap.width;
@@ -975,7 +1088,15 @@ async function presenterPhoto(blob, zoomPiste, note, distanceLue = null) {
   if (echelle) morceaux.push(`environ ${nombre(echelle.mmParPx, 3)} mm par pixel`);
   if (echelleActive() && !echelle) morceaux.push("échelle non lue");
   const mesure = morceaux.join(", ");
-  const flou = nettete?.floue ? "Photo peut-être floue. Touche l'image pour la loupe, refais si besoin." : "";
+  const direct = state.cam?.mode !== "fichier";
+  let flou = "";
+  if (nettete?.floue) {
+    flou = direct
+      ? "Photo peut-être floue. Touche l'image pour la loupe. De près, Appareil du téléphone passe en macro."
+      : "Photo peut-être floue. Touche l'image pour la loupe, refais si besoin.";
+  }
+  $("refaire-natif").hidden = !direct;
+  $("refaire-natif").classList.toggle("alerte", direct && !!nettete?.floue);
   const suite = [note, verdict.raison, flou].filter(Boolean).join(" ");
   $("apercu-info").textContent = suite ? `${mesure}. ${suite}` : mesure;
   $("apercu").hidden = false;
@@ -1252,6 +1373,21 @@ function brancher() {
     state.libres = true;
     renderBague();
   });
+  $("corriger").addEventListener("click", ouvrirCorrection);
+  $("correction-controle").addEventListener("click", () => {
+    majControleCorrection($("correction-controle").getAttribute("aria-pressed") !== "true");
+  });
+  $("correction-non").addEventListener("click", () => {
+    state.correction = "";
+    renderBague();
+  });
+  $("correction-oui").addEventListener("click", corriger);
+  $("correction-bague").addEventListener("keydown", (event) => {
+    if (event.key !== "Enter") return;
+    event.preventDefault();
+    $("correction-bague").blur();
+    corriger();
+  });
   $("effacer-une").addEventListener("click", async () => {
     if (!state.bague || !state.oiseaux.has(state.bague)) return;
     if (!confirm(`Effacer ${state.bague} ?`)) return;
@@ -1320,12 +1456,8 @@ function brancher() {
   });
   $("apercu-img").addEventListener("click", basculerLoupe);
   $("video").addEventListener("click", pointerMiseAuPoint);
-  $("cam-natif").addEventListener("click", () => {
-    if (!state.cam || state.cam.mode === "fichier" || !paysage()) return;
-    // Synchrone : le clic doit rester dans le geste pour que le téléphone ouvre l'appareil.
-    activerModeFichier("");
-    ouvrirFichierPhoto();
-  });
+  $("cam-natif").addEventListener("click", passerAuTelephone);
+  $("refaire-natif").addEventListener("click", passerAuTelephone);
   window.addEventListener("resize", () => {
     if (!state.cam) return;
     majOrientation();

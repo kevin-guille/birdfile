@@ -11,7 +11,7 @@ Deux usages.
 
 1. Recherche d'un code oiseau. On écrit un code de baguage, un nom français ou un nom latin. BirdFile affiche le code, le nom français et le nom latin, à partir de la liste monde des codes de baguage. Cette recherche peut servir seule, pour un bordereau. Elle n'écrit rien sur la fiche.
 
-2. Fiche d'un oiseau en main. Le numéro de bague identifie l'oiseau. On peut y joindre le code, le nom français et le nom latin. On prend une photo par détail : tête, dessus, croupion, aile droite, queue, profil, face. Selon l'espèce, on enregistre aussi le cri au relâché. Un mémo vocal de l'observateur peut s'ajouter. Chaque photo et chaque son est un fichier séparé, dans un dossier au nom de la bague.
+2. Fiche d'un oiseau en main. Le numéro de bague identifie l'oiseau. On peut y joindre le code, le nom français et le nom latin. On prend une photo par détail : tête, dessus, croupion, sus-caudales, aile droite, queue, profil, face, plastron. Selon l'espèce, on enregistre aussi le cri au relâché. Un mémo vocal de l'observateur peut s'ajouter. Chaque photo et chaque son est un fichier séparé, dans un dossier au nom de la bague. Un numéro de bague faux se corrige après coup : les photos et les sons suivent.
 
 L'export est un ZIP. Son nom commence par birdfile_ puis la date et l'heure. Dedans : un dossier par numéro de bague, les JPEG, les sons, et le fichier index.csv. Chaque ligne de index.csv relie un fichier au numéro de bague, au code, au nom français, au nom latin, à l'indication de contrôle, au nom de la vue, à la largeur, à la hauteur, au zoom, à la focale équivalente, et à la date et à l'heure de la prise. Les colonnes sont : bague;code;nom;latin;controle;vue;fichier;largeur;hauteur;zoom;focale_35mm;distance_m;mm_par_px;prise;duree_s.
 

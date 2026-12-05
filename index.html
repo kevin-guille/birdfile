@@ -28,7 +28,7 @@
   <link rel="icon" href="./icon-192.png" sizes="192x192">
   <link rel="apple-touch-icon" href="./icon-192.png">
   <link rel="sitemap" type="application/xml" title="Sitemap" href="https://kevin-guille.github.io/birdfile/sitemap.xml">
-  <link rel="stylesheet" href="./app.css?v=26">
+  <link rel="stylesheet" href="./app.css?v=27">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -107,6 +107,19 @@
       <button type="button" id="memo" hidden>Mémo vocal</button>
       <audio id="memo-audio" controls hidden></audio>
       <button type="button" id="suivante">Bague suivante</button>
+      <button type="button" id="corriger" hidden>Corriger la bague</button>
+      <div id="correction" hidden>
+        <label for="correction-bague">Bon numéro. Les photos, les sons et l'espèce suivent.</label>
+        <div class="clamp">
+          <input id="correction-bague" inputmode="text" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done">
+        </div>
+        <button type="button" id="correction-controle" aria-pressed="false">Contrôle : non</button>
+        <p id="correction-info" role="status"></p>
+        <div class="row">
+          <button type="button" id="correction-non">Annuler</button>
+          <button type="button" id="correction-oui" class="primaire">Corriger</button>
+        </div>
+      </div>
       <button type="button" id="effacer-une" hidden>Effacer cette bague</button>
     </section>
     <section id="tab-code" hidden>
@@ -146,6 +159,7 @@
       <p id="cam-fichier" hidden>Format 4:3, téléphone à l'horizontale. Le déclencheur ouvre l'appareil photo du téléphone. Il fait mieux la mise au point de près. Le zoom est lu dans la photo quand le téléphone l'écrit.</p>
       <div class="cadre"></div>
       <div id="cam-point" hidden></div>
+      <p id="cam-pres" hidden>Trop près, la photo sera floue. Recule à 25 cm, ou prends Appareil du téléphone : il passe en macro.</p>
     </div>
     <p id="cam-hint"></p>
     <p id="cam-bloque" hidden>Tourne le téléphone à l'horizontale.</p>
@@ -159,6 +173,7 @@
       <p id="apercu-info"></p>
       <div class="row">
         <button type="button" id="refaire">Refaire</button>
+        <button type="button" id="refaire-natif" hidden>Appareil du téléphone</button>
         <button type="button" id="garder" class="primaire">Garder</button>
       </div>
     </div>

@@ -4,10 +4,12 @@ export const VUES = {
   tete: { label: "Tête" },
   dessus: { label: "Dessus" },
   croupion: { label: "Croupion" },
+  suscaudales: { label: "Sus-caudales" },
   aile: { label: "Aile droite" },
   queue: { label: "Queue" },
   profil: { label: "Profil" },
   face: { label: "Face" },
+  plastron: { label: "Plastron" },
 };
 
 const REQUIS = {
@@ -186,6 +188,39 @@ export function etatRetourSerie(serie, codeSerie) {
 export function codeApresOuverture(codeSession, record) {
   if (!record) return codeSession || "";
   return record.code || "";
+}
+
+// Correction d'une fiche gardée : numéro et contrôle. Les médias et l'espèce suivent.
+// Une fiche qui a déjà des médias sous le bon numéro est complétée, jamais écrasée.
+export function corrigerFiche(fiche, saisie, cible, controle, ts) {
+  const bague = cleanBague(saisie);
+  if (!bague) return { raison: "Écris le bon numéro." };
+  if (bague === fiche.bague && !!fiche.controle === !!controle) return { raison: "Rien à corriger." };
+  const autre = bague !== fiche.bague && horodatagesMedia(cible).length ? cible : null;
+  if (!autre) return { fiche: { ...fiche, bague, controle: !!controle, modifie: ts } };
+  const doubles = [
+    ...Object.keys(fiche.vues || {}).filter((id) => autre.vues?.[id]).map((id) => (VUES[id]?.label || id).toLowerCase()),
+    ...["cri", "memo"].filter((type) => fiche[type]?.blob && autre[type]?.blob).map((type) => (type === "memo" ? "mémo" : type)),
+  ];
+  if (doubles.length) {
+    return { raison: `${bague} a déjà : ${doubles.join(", ")}. Rien n'est changé. Pour la remplacer, ouvre ${bague} et efface-la.` };
+  }
+  if (fiche.code && autre.code && fiche.code !== autre.code) {
+    return { raison: `${bague} est notée ${autre.code}, cette fiche ${fiche.code}. Rien n'est changé. Retire l'espèce de l'une des deux.` };
+  }
+  const espece = fiche.code ? fiche : autre;
+  const fusion = {
+    ...autre,
+    bague,
+    code: espece.code || "",
+    nom: espece.nom || "",
+    latin: espece.latin || "",
+    controle: !!controle,
+    vues: { ...autre.vues, ...fiche.vues },
+    modifie: ts,
+  };
+  for (const type of ["cri", "memo"]) if (fiche[type]?.blob) fusion[type] = fiche[type];
+  return { fiche: fusion, fusion: true };
 }
 
 export function extensionCri(mime) {
@@ -863,6 +898,13 @@ export function barreEchelle(mmParPx, ecranParPixel) {
   return null;
 }
 
+// Mise au point collée à sa distance minimale : le sujet est trop près pour l'objectif de la page.
+// La lecture ne compte que si la mise au point a déjà été vue au double de ce minimum.
+export function tropPres(distance, min, plusLoin) {
+  if (!(min > 0) || !(distance > 0) || !(plusLoin > min * 2)) return false;
+  return distance <= min * 1.15;
+}
+
 // Netteté : variance du laplacien sur une zone en pleine définition.
 // Le meilleur carreau compte, pour qu'un fond flou ne fasse pas croire à une photo floue.
 export const NETTETE_MIN = 20;
@@ -964,7 +1006,7 @@ function zoomTiff(t) {
   return { zoom, focale35, distance };
 }
 
-// Sauvegarde : ce qui a été pris après le dernier ZIP.
+// Sauvegarde : ce qui a été pris ou corrigé après le dernier ZIP.
 const RAPPEL_ZIP_MS = 12 * 3600 * 1000;
 
 export function horodatagesMedia(oiseau) {
@@ -979,7 +1021,9 @@ export function etatSauvegarde(oiseaux, dernierZip, maintenant) {
   let n = 0;
   let plusAncien = "";
   for (const oiseau of oiseaux || []) {
-    const neufs = horodatagesMedia(oiseau).filter((ts) => !dernierZip || ts > dernierZip).sort();
+    const neufs = [...horodatagesMedia(oiseau), oiseau?.modifie]
+      .filter((ts) => ts && (!dernierZip || ts > dernierZip))
+      .sort();
     if (!neufs.length) continue;
     n += 1;
     if (!plusAncien || neufs[0] < plusAncien) plusAncien = neufs[0];
