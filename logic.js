@@ -750,6 +750,10 @@ function u32(n) {
   return new Uint8Array([n & 255, (n >> 8) & 255, (n >> 16) & 255, (n >> 24) & 255]);
 }
 
+function u64(n) {
+  return concatBytes([u32(n % 2 ** 32), u32(Math.floor(n / 2 ** 32))]);
+}
+
 function dosStamp(date) {
   const d = date instanceof Date ? date : new Date();
   const time = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1);
@@ -759,11 +763,16 @@ function dosStamp(date) {
 
 // Le ZIP s'écrit fichier après fichier. La page passe `ranger` pour mettre chaque fichier dans un Blob
 // dès qu'il est lu : une grosse session ne tient jamais entière en mémoire.
-export function creerZip(date, ranger = (morceaux) => morceaux) {
+// Une position au-delà de 4 Go ne tient pas sur quatre octets : elle passe dans les champs ZIP64.
+// `depart` sert aux tests, pour être au-delà de 4 Go sans les écrire.
+const MAX32 = 0xffffffff;
+const MAX16 = 0xffff;
+
+export function creerZip(date, ranger = (morceaux) => morceaux, depart = 0) {
   const [time, day] = dosStamp(date);
   const parts = [];
   const centrals = [];
-  let offset = 0;
+  let offset = depart;
   const ajouter = (nom, contenu) => {
     const name = new TextEncoder().encode(nom);
     const data = toU8(contenu);
@@ -782,10 +791,11 @@ export function creerZip(date, ranger = (morceaux) => morceaux) {
       u16(0),
       name,
     ]);
+    const loin = offset >= MAX32 ? concatBytes([u16(1), u16(8), u64(offset)]) : new Uint8Array();
     const central = concatBytes([
       u32(0x02014b50),
-      u16(20),
-      u16(20),
+      u16(loin.length ? 45 : 20),
+      u16(loin.length ? 45 : 20),
       u16(0x0800),
       u16(0),
       u16(time),
@@ -794,13 +804,14 @@ export function creerZip(date, ranger = (morceaux) => morceaux) {
       u32(data.length),
       u32(data.length),
       u16(name.length),
-      u16(0),
+      u16(loin.length),
       u16(0),
       u16(0),
       u16(0),
       u32(0),
-      u32(offset),
+      u32(Math.min(offset, MAX32)),
       name,
+      loin,
     ]);
     offset += local.length + data.length;
     parts.push(...ranger([local, data]));
@@ -808,14 +819,21 @@ export function creerZip(date, ranger = (morceaux) => morceaux) {
   };
   const fin = () => {
     const centralBytes = concatBytes(centrals);
+    const n = centrals.length;
+    const grand = offset >= MAX32 || n >= MAX16;
     const end = concatBytes([
+      ...(grand ? [
+        u32(0x06064b50), u64(44), u16(45), u16(45), u32(0), u32(0),
+        u64(n), u64(n), u64(centralBytes.length), u64(offset),
+        u32(0x07064b50), u32(0), u64(offset + centralBytes.length), u32(1),
+      ] : []),
       u32(0x06054b50),
       u16(0),
       u16(0),
-      u16(centrals.length),
-      u16(centrals.length),
+      u16(Math.min(n, MAX16)),
+      u16(Math.min(n, MAX16)),
       u32(centralBytes.length),
-      u32(offset),
+      u32(Math.min(offset, MAX32)),
       u16(0),
     ]);
     return [...parts, centralBytes, end];

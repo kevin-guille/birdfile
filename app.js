@@ -1921,17 +1921,15 @@ async function demarrer() {
     navigator.serviceWorker.register("./sw.js").catch(() => {});
   }
   if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
+  // Une ligne de conseil : les fiches gardées ne l'attendent pas.
+  const tailles = fetch("./bagues.json").then((reponse) => reponse.json());
+  tailles.catch(() => {});
   try {
     const reponse = await fetch("./especes.json");
     state.list = indexEspeces(await reponse.json());
     state.byCode = new Map(state.list.map((espece) => [espece.c, espece]));
   } catch {
     dire("Liste des codes pas chargée.");
-  }
-  try {
-    state.tailles = await (await fetch("./bagues.json")).json();
-  } catch {
-    dire("Tailles de bagues pas chargées.");
   }
   try {
     state.base = await ouvrirBase();
@@ -1948,6 +1946,13 @@ async function demarrer() {
     dire("Mémoire locale indisponible.");
   }
   renderBague();
+  try {
+    state.tailles = await tailles;
+    renderEspeceFiche();
+    renderCode();
+  } catch {
+    dire("Tailles de bagues pas chargées.");
+  }
 }
 
 demarrer();

@@ -462,6 +462,37 @@ assert.equal(vueSuivante(["tete", "aile"], [], "face"), "tete");
 assert.equal(vueSuivante([], [], "tete"), "");
 assert.equal(csvIndex([ligneArchive({ bague: "GA1" }, { vue: "tete", focale_35mm: 26 })]).split("\r\n")[1].split(";")[10], "26");
 
+// ZIP au-delà de 4 Go : positions sur huit octets, dans les champs ZIP64. En deçà, rien ne change.
+{
+  const date = new Date(2026, 10, 8, 7, 0, 0);
+  const fin = (depart, n = 2) => {
+    const zip = creerZip(date, () => [], depart);
+    for (let i = 0; i < n; i++) zip.ajouter(`A${i}`, new Uint8Array([1, 2, 3]));
+    const [central, bout] = zip.fin();
+    return { c: new DataView(central.buffer), b: new DataView(bout.buffer) };
+  };
+  const entree = 46 + 2; // en-tête central et nom de deux lettres
+  const local = 30 + 2 + 3;
+  const petit = fin(0);
+  assert.equal(petit.b.byteLength, 22);
+  assert.equal(petit.c.byteLength, 2 * entree);
+  assert.equal(petit.c.getUint32(entree + 42, true), local);
+  // Le premier fichier est juste avant la limite, le second après.
+  const depart = 2 ** 32 - 10;
+  const { c, b } = fin(depart);
+  assert.deepEqual([c.getUint16(30, true), c.getUint32(42, true)], [0, depart]);
+  assert.deepEqual([c.getUint16(entree + 30, true), c.getUint32(entree + 42, true)], [12, 0xffffffff]);
+  assert.deepEqual([c.getUint16(2 * entree, true), c.getUint16(2 * entree + 2, true)], [1, 8]);
+  assert.equal(c.getBigUint64(2 * entree + 4, true), BigInt(depart + local));
+  const debut = BigInt(depart + 2 * local);
+  assert.equal(b.byteLength, 56 + 20 + 22);
+  assert.deepEqual([b.getUint32(0, true), b.getBigUint64(4, true)], [0x06064b50, 44n]);
+  assert.deepEqual([b.getBigUint64(24, true), b.getBigUint64(32, true)], [2n, 2n]);
+  assert.deepEqual([b.getBigUint64(40, true), b.getBigUint64(48, true)], [BigInt(c.byteLength), debut]);
+  assert.deepEqual([b.getUint32(56, true), b.getBigUint64(64, true), b.getUint32(72, true)], [0x07064b50, debut + BigInt(c.byteLength), 1]);
+  assert.deepEqual([b.getUint32(76, true), b.getUint16(86, true), b.getUint32(92, true)], [0x06054b50, 2, 0xffffffff]);
+}
+
 // Tailles de bagues du CRBPO
 {
   const ref = JSON.parse(readFileSync("bagues.json", "utf8"));
