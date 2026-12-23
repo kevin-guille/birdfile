@@ -1,4 +1,4 @@
-const VERSION = "birdfile-29";
+const VERSION = "birdfile-30";
 const FICHIERS = [
   "./index.html",
   "./app.js",
@@ -14,7 +14,10 @@ const FICHIERS = [
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(VERSION).then((cache) => cache.addAll(FICHIERS)).then(() => self.skipWaiting())
+    // "reload" : sans cela, le navigateur peut remettre ici d'anciens fichiers gardés dix minutes.
+    caches.open(VERSION)
+      .then((cache) => cache.addAll(FICHIERS.map((fichier) => new Request(fichier, { cache: "reload" }))))
+      .then(() => self.skipWaiting())
   );
 });
 

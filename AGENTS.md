@@ -36,6 +36,6 @@ Tout effacer : deux écrans rouges calés sur la zone visible, sous la barre d'a
 
 Écran : il reste allumé cinq minutes après le dernier toucher (Wake Lock), puis s'éteint normalement. Le bouton Plein soleil, en haut à droite, passe en noir sur blanc avec des textes plus gros, retenu dans le localStorage.
 
-Après un changement de `app.js`, `logic.js`, `entrainement.js`, `bagues.json`, `app.css` ou `index.html`, augmenter `VERSION` dans `sw.js` et le `?v=` de la feuille de style.
+Après un changement de `app.js`, `logic.js`, `entrainement.js`, `bagues.json`, `app.css` ou `index.html`, augmenter `VERSION` dans `sw.js` et le `?v=` de la feuille de style. `sw.js` charge les fichiers avec `cache: "reload"` : sinon GitHub Pages les laisse dix minutes dans le cache du navigateur, et la nouvelle version peut garder les anciens fichiers. Un téléphone déjà équipé passe à la nouvelle version à la deuxième ouverture.
 
 Exemple : `exemple_MOTFLA/` croise un export avec une saisie de baguage et mesure les cris. Ses règles sont dans `exemple_MOTFLA/AGENTS.md`, à lire avant d'y toucher. Le script Python ne fait pas partie de l'appli et ne passe pas par `sw.js`. Un changement des colonnes d'`index.csv`, des noms de vue, du format de `prise` ou de `cleanBague` se reporte dans `exemple_MOTFLA/scripts/birdfile_pipeline.py`, puis la commande de référence de l'exemple se relance. `.gitattributes` garde `exemple_MOTFLA/donnees/` et `exemple_MOTFLA/resultats/` à l'octet, sans conversion des fins de ligne.

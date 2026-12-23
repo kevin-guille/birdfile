@@ -20,9 +20,9 @@ La page garde les images. La comparaison se fait après. Un exemple est dans [ex
 
 <table>
   <tr>
-    <td><img src="captures/fiche.png" alt="Fiche BirdFile. Numéro de bague, code, nom français, nom latin, et vues à photographier." width="210"></td>
-    <td><img src="captures/code.png" alt="Recherche de code. Le code, le nom français et le nom latin, sans rien écrire sur la fiche." width="210"></td>
-    <td><img src="captures/export.png" alt="Export. Les fiches enregistrées, puis le ZIP qui contient index.csv." width="210"></td>
+    <td><img src="captures/fiche.png" alt="Fiche BirdFile. Numéro de bague, espèce, bague conseillée, vues photographiées, âge et mesures." width="210"></td>
+    <td><img src="captures/code.png" alt="Recherche de code. Le code, le nom français, le nom latin et la bague conseillée, sans rien écrire sur la fiche." width="210"></td>
+    <td><img src="captures/export.png" alt="Export. Le ZIP qui contient index.csv, le PDF des fiches d'entraînement, et les fiches enregistrées." width="210"></td>
   </tr>
 </table>
 

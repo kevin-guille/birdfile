@@ -1,7 +1,7 @@
 {
   "name": "BirdFile",
   "short_name": "BirdFile",
-  "description": "Recherche d'un code oiseau (nom français et nom latin) et fiche d'oiseau en main. Chaque photo de détail est liée au numéro de bague et à la date dans un CSV.",
+  "description": "Code oiseau, nom français, nom latin et taille de bague. Fiche d'oiseau en main : photos et sons liés au numéro de bague, et fiches d'entraînement en PDF.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
