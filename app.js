@@ -896,6 +896,7 @@ function preparerEcranPhoto(vueId) {
   $("apercu").hidden = true;
   $("declencheur").hidden = false;
   document.querySelector("nav").hidden = true;
+  majOrientation();
 }
 
 function activerModeFichier(message) {
@@ -1352,7 +1353,8 @@ async function garder() {
     if (avant) record.vues[vueGardee] = avant;
     else delete record.vues[vueGardee];
     if (nouvelle) state.oiseaux.delete(state.bague);
-    signaler("Photo pas enregistrée. La mémoire est peut-être pleine : exporte, puis efface.");
+    // L'aperçu couvre les autres messages : c'est là qu'il faut le dire.
+    $("apercu-info").textContent = "Photo pas enregistrée. La mémoire est peut-être pleine : exporte, puis efface.";
     return;
   }
   dire(`${state.bague}, ${VUES[vueGardee].label} gardée.`);

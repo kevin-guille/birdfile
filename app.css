@@ -430,6 +430,7 @@ button:disabled { opacity: 0.45; }
   gap: 12px;
   overflow: auto;
   background: #000;
+  color-scheme: dark;
   padding:
     calc(12px + env(safe-area-inset-top))
     calc(12px + env(safe-area-inset-right))
@@ -563,7 +564,7 @@ nav button[aria-selected="true"] {
   padding: 0;
 }
 
-.cam-top, #cam-hint, #cam-bloque, #apercu-info {
+.cam-top, #cam-hint, #cam-bloque, #cam-fichier, #apercu-info {
   color: #fff;
   margin: 0;
   font-size: 16px;
@@ -716,6 +717,9 @@ video, #apercu img {
 
 #cam-hint:empty { display: none !important; }
 
+/* Un message prend la place de la consigne, au même endroit. */
+#cam:has(#cam-hint:not(:empty)) #cam-fichier { display: none; }
+
 #cam-hint, #cam-bloque {
   position: absolute;
   z-index: 2;
@@ -725,6 +729,8 @@ video, #apercu img {
   transform: translateY(-50%);
   text-align: center;
   font-weight: 700;
+  /* Le message passe sur les boutons de côté : il ne doit pas prendre le doigt. */
+  pointer-events: none;
 }
 
 #declencheur {

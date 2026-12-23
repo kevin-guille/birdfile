@@ -132,7 +132,7 @@ LP, LT et masse restent modifiables dans le PDF. On les complète sur l'ordinate
 
 La réponse n'est pas dessinée sur la page. L'espèce, l'âge, le sexe et la bague sont à deux endroits :
 
-- la note Réponse, le bouton jaune de chaque page. Elle s'ouvre au survol dans Chrome, au clic dans Edge et Firefox, sur ordinateur. Elle ne donne que l'oiseau de la page. Sur téléphone, cela dépend du lecteur de PDF
+- la note Réponse, le bouton jaune de chaque page. Elle s'ouvre au survol dans Chrome, au clic dans Edge et Firefox, sur ordinateur. Elle ne donne que l'oiseau de la page. Sur téléphone, cela dépend du lecteur : celui de Google Drive, sur Android, remplit les cases mais n'ouvre pas la note
 - les propriétés du PDF, champ Sujet, avec les réponses de toutes les fiches
 
 Les pages suivent l'ordre des bagues, sans numéro. Les photos sont des copies réduites à 1600 px de large, environ 150 Ko chacune, assez pour zoomer. Elles sont sans EXIF et sans l'étiquette qui contient le code. Une bague lisible sur une photo reste lisible. À l'impression, le bouton Réponse n'apparaît pas.
