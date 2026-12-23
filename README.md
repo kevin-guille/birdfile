@@ -6,7 +6,7 @@ https://kevin-guille.github.io/birdfile/
 
 BirdFile fait deux choses, sur le téléphone, hors ligne.
 
-La recherche retrouve un code de baguage. On écrit un code, un nom français ou un nom latin. La page affiche le code, le nom français et le nom latin.
+La recherche retrouve un code de baguage. On écrit un code, un nom français ou un nom latin. La page affiche le code, le nom français, le nom latin et la bague conseillée par le CRBPO : série, matière, taille.
 
 La fiche concerne un oiseau en main. Le numéro de bague est le dossier. Les photos de détail, le cri et un mémo vocal s'y rangent. L'espèce est facultative. Dans Code, la recherche sert au bordereau et n'écrit rien. Sur la fiche, un appui attache l'espèce à cette bague. Chaque photo et chaque son est un fichier. L'export ZIP contient ces fichiers et `index.csv`, qui relie chaque fichier à la bague, à l'espèce, à la vue et à l'heure de prise.
 
@@ -14,7 +14,7 @@ Ces fichiers servent ensuite à :
 
 - revoir le même oiseau dans le temps
 - décrire une mue, une variation, une sous-espèce possible
-- préparer une fiche d'oiseau en main pour s'entraîner
+- s'entraîner à l'identification en main, avec des [fiches d'entraînement](#fiches-dentraînement) : l'espèce et l'âge y sont cachés
 
 La page garde les images. La comparaison se fait après. Un exemple est dans [exemple_MOTFLA](exemple_MOTFLA/) : les cris de 16 Bergeronnettes printanières enregistrées au relâché, mesurés et croisés avec la saisie de baguage.
 
@@ -64,6 +64,10 @@ Une fiche qui a déjà une photo ou un son montre Corriger la bague. On écrit l
 
 Si le bon numéro a déjà une fiche, elle est complétée, sans rien écraser. Une vue, un cri ou un mémo des deux côtés, ou deux espèces différentes : rien n'est changé, et l'écran dit pourquoi. Une bague corrigée après le dernier ZIP compte comme pas encore dans un ZIP. Le ZIP suivant porte la correction.
 
+### Âge et mesures
+
+Une fiche qui a déjà une photo ou un son montre Âge et mesures : âge, sexe, LP, LT et masse. Tout est facultatif. Ces valeurs vont dans `index.csv` et sur les fiches d'entraînement. LP, LT et masse peuvent aussi se remplir plus tard, dans le PDF des fiches. L'âge et le sexe, eux, n'arrivent dans la réponse que s'ils sont notés ici.
+
 ### Photo
 
 La photo se prend à l'horizontale. Le cadre 4:3 occupe toute la hauteur. Le déclencheur est à droite. Le zoom doit être à 1 : sinon l'écran passe sur l'appareil du téléphone.
@@ -106,9 +110,9 @@ Le navigateur ne demande pas de dossier. Le ZIP va dans le dossier de téléchar
 
 Colonnes, séparées par des points-virgules :
 
-`bague;code;nom;latin;controle;vue;fichier;largeur;hauteur;zoom;focale_35mm;distance_m;mm_par_px;prise;duree_s`
+`bague;code;nom;latin;controle;vue;fichier;largeur;hauteur;zoom;focale_35mm;distance_m;mm_par_px;prise;duree_s;age;sexe;lp;lt;ma`
 
-`controle` vaut `oui` pour un contrôle, sinon il est vide. `vue` est le nom du fichier (`tete`, `aile`, `cri`, `memo`). `duree_s` ne concerne que le son. Si le téléphone n'a pas indiqué le zoom, la cellule contient `non lu`. `focale_35mm` est la focale équivalente lue dans la photo, vide si le téléphone ne l'écrit pas. `distance_m` et `mm_par_px` ne sont remplis que si l'échelle estimée est activée. Si l'espèce a été retirée, `code`, `nom` et `latin` sont vides : l'ancien nom ne reste pas. Un code encore présent retrouve le nom et le latin dans la liste au moment de l'export.
+`controle` vaut `oui` pour un contrôle, sinon il est vide. `vue` est le nom du fichier (`tete`, `aile`, `cri`, `memo`). `duree_s` ne concerne que le son. Si le téléphone n'a pas indiqué le zoom, la cellule contient `non lu`. `focale_35mm` est la focale équivalente lue dans la photo, vide si le téléphone ne l'écrit pas. `distance_m` et `mm_par_px` ne sont remplis que si l'échelle estimée est activée. `age`, `sexe`, `lp`, `lt` et `ma` viennent de Âge et mesures, et se répètent sur chaque ligne de l'oiseau. Si l'espèce a été retirée, `code`, `nom` et `latin` sont vides : l'ancien nom ne reste pas. Un code encore présent retrouve le nom et le latin dans la liste au moment de l'export.
 
 Le commentaire JPEG contient la bague, le code et la vue. L'aile droite est écrite `AILE_DROITE`. Le son contient la bague et le code. Le mémo ajoute `MEMO`. L'export réécrit ces textes avec l'espèce en cours, pas avec celle du moment de la prise.
 
@@ -116,9 +120,38 @@ Tout effacer ouvre deux écrans rouges, calés sur la zone visible. Le premier b
 
 Les photos et les sons sont dans la mémoire du navigateur pour cette adresse, pas dans la galerie.
 
+### Fiches d'entraînement
+
+Dans Export, Fiches d'entraînement crée un PDF à partir des oiseaux choisis. Une page par oiseau, au format 16:9 : ses photos en mosaïque, la date de capture, et trois cases, LP, LT et masse. Il faut au moins une photo et une espèce.
+
+La mosaïque s'adapte au nombre de photos, de une à neuf. L'aile, le profil et la tête prennent les plus grandes cases.
+
+Une photo cadrée trop large se recadre avant de créer le PDF : dans la liste des oiseaux choisis, toucher la photo, l'agrandir et la glisser. Sans recadrage, la photo est entière. L'original et le ZIP ne changent pas. Refaire la photo retire son cadre.
+
+LP, LT et masse restent modifiables dans le PDF. On les complète sur l'ordinateur, bordereau à côté, puis on enregistre le PDF. Chrome, Edge et Firefox savent le faire. Certains lecteurs légers montrent les cases sans les remplir.
+
+La réponse n'est pas dessinée sur la page. L'espèce, l'âge, le sexe et la bague sont à deux endroits :
+
+- la note Réponse, le bouton jaune de chaque page. Elle s'ouvre au survol dans Chrome, au clic dans Edge et Firefox, sur ordinateur. Elle ne donne que l'oiseau de la page. Sur téléphone, cela dépend du lecteur de PDF
+- les propriétés du PDF, champ Sujet, avec les réponses de toutes les fiches
+
+Les pages suivent l'ordre des bagues, sans numéro. Les photos sont des copies réduites à 1600 px de large, environ 150 Ko chacune, assez pour zoomer. Elles sont sans EXIF et sans l'étiquette qui contient le code. Une bague lisible sur une photo reste lisible. À l'impression, le bouton Réponse n'apparaît pas.
+
+Le fichier s'appelle `birdfile_fiches_` suivi de la date et de l'heure. Il ne remplace pas le ZIP.
+
 ## Liste d'espèces
 
 `especes.json` vient d'une liste de codes de baguage (liste monde CRBPO). Quelques noms français ont été complétés. Le CSV source n'est pas dans le dépôt. `generer_especes.py` sert en local et a besoin de Pillow.
+
+## Tailles de bagues
+
+`bagues.json` vient de la table de référence des tailles de bagues du CRBPO, version 1.1 du 16 octobre 2024 : 650 codes. La taille est écrite diamètre x hauteur. Une espèce absente de la table n'affiche rien. Une sous-espèce absente reprend la taille de l'espèce, et la page le dit. C'est une recommandation : le bagueur ajuste à la patte de l'oiseau.
+
+Le classeur du CRBPO n'est pas dans le dépôt. Pour une nouvelle version, avec openpyxl :
+
+```
+python generer_bagues.py referentiel_taille_bague.xlsx
+```
 
 ## Test
 

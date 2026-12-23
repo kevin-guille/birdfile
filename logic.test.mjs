@@ -33,7 +33,7 @@ import {
   NETTETE_MIN,
   lireExifZoom,
   vueSuivante,
-  zipParts,
+  creerZip,
   etatSauvegarde,
   nomZip,
   horodatagesMedia,
@@ -42,7 +42,14 @@ import {
   corrigerFiche,
   tropPres,
   VUES,
+  baguesConseillees,
+  lireMesures,
+  texteMesures,
+  nomFiches,
 } from "./logic.js";
+import {
+  PHOTO_ENTIERE, bougerCadre, creerPdf, dateCapture, fichesPossibles, montage, reponse, vuesOrdonnees, zoneCadre,
+} from "./entrainement.js";
 
 assert.equal(crc32(new TextEncoder().encode("123456789")), 0xcbf43926);
 const mini = indexEspeces([{ c: "PHYCOL", f: "Pouillot véloce", s: "Phylloscopus collybita" }]);
@@ -277,7 +284,7 @@ assert.equal(criCode.vue, "cri");
 assert.equal(criCode.duree_s, 4);
 assert.equal(criCode.zoom, "");
 const csv = csvIndex([photoSansCode, criCode, { nom: "a;b", bague: "GA2" }]);
-assert.equal(csv.split("\r\n")[0].replace(/^\uFEFF/, ""), "bague;code;nom;latin;controle;vue;fichier;largeur;hauteur;zoom;focale_35mm;distance_m;mm_par_px;prise;duree_s");
+assert.equal(csv.split("\r\n")[0].replace(/^\uFEFF/, ""), "bague;code;nom;latin;controle;vue;fichier;largeur;hauteur;zoom;focale_35mm;distance_m;mm_par_px;prise;duree_s;age;sexe;lp;lt;ma");
 assert.equal(csv.includes("V445566/cri.webm"), true);
 assert.equal(csv.includes("Phylloscopus collybita"), true);
 assert.equal(csv.includes('"a;b"'), true);
@@ -362,8 +369,15 @@ assert.equal(new TextDecoder().decode(extraits[1].data).includes("V445566/cri.we
 // ZIP en morceaux
 {
   const fichiers = [{ name: "A/tete.jpg", data: new Uint8Array([1, 2, 3]) }, { name: "index.csv", data: new Uint8Array([4]) }];
-  const morceaux = zipParts(fichiers, new Date(2026, 10, 8, 7, 0, 0));
+  const ranges = [];
+  const zip = creerZip(new Date(2026, 10, 8, 7, 0, 0), (m) => { ranges.push(m); return m; });
+  for (const f of fichiers) zip.ajouter(f.name, f.data);
+  const morceaux = zip.fin();
   assert.equal(morceaux[1], fichiers[0].data);
+  assert.equal(ranges.length, 2);
+  // Fin du ZIP : un seul disque, deux fichiers, pas de commentaire.
+  assert.deepEqual([...morceaux.at(-1).slice(0, 12)], [0x50, 0x4b, 5, 6, 0, 0, 0, 0, 2, 0, 2, 0]);
+  assert.deepEqual([...morceaux.at(-1).slice(-2)], [0, 0]);
   const total = morceaux.reduce((n, p) => n + p.length, 0);
   const plat = new Uint8Array(total);
   let o = 0;
@@ -448,6 +462,242 @@ assert.equal(vueSuivante(["tete", "aile"], [], "face"), "tete");
 assert.equal(vueSuivante([], [], "tete"), "");
 assert.equal(csvIndex([ligneArchive({ bague: "GA1" }, { vue: "tete", focale_35mm: 26 })]).split("\r\n")[1].split(";")[10], "26");
 
+// Tailles de bagues du CRBPO
+{
+  const ref = JSON.parse(readFileSync("bagues.json", "utf8"));
+  const codes = new Set(JSON.parse(readFileSync("especes.json", "utf8")).map((e) => e.c));
+  for (const [code, lignes] of Object.entries(ref.especes)) {
+    assert.ok(codes.has(code), `${code} absent d'especes.json`);
+    for (const l of lignes) {
+      for (const i of [l.t, ...(l.a || []).map((a) => a[0])]) if (i != null) assert.ok(ref.types[i], code);
+    }
+    assert.equal(baguesConseillees(ref, code).length, lignes.length, code);
+  }
+  const texte = (code) => baguesConseillees(ref, code).map((b) => `${b.titre} | ${b.detail}`);
+  assert.deepEqual(texte("PRUCOL"), ["Bague S | alu, 3 x 5,5 mm, au tarse"]);
+  assert.deepEqual(texte("ACCNIS"), [
+    "Mâle, bague G | alu, 5 x 7 mm, au tarse",
+    "Femelle, bague GY | alu, 6 x 7 mm, au tarse. Sinon F, alu, 7 x 9 mm, au tarse",
+  ]);
+  assert.deepEqual(texte("ALCATT"), ["Bague AX | alu, 4 x 4 mm, à recouvrement, au tarse"]);
+  assert.deepEqual(texte("EGRGAR"), ["Bague K | acier, 11 x 10 mm, au tibia. Sinon H, alu, 11 x 10 mm, au tibia"]);
+  assert.deepEqual(texte("MOTFLAIAE"), ["Bague 0 | alu, 2,3 x 5 mm, au tarse. Taille de MOTFLA"]);
+  assert.equal(texte("LARCAC").length, 2);
+  assert.ok(texte("LARCAC")[0].endsWith("Taille de LARCACCAC"));
+  assert.deepEqual(texte("CYABIC"), [" | Pas de bague adaptée"]);
+  assert.deepEqual(texte("FALCON"), [" | Taille de bague non précisée"]);
+  assert.deepEqual(texte("ZZZZZZ"), []);
+  assert.deepEqual(texte("ACR"), []);
+  assert.deepEqual(baguesConseillees(null, "PRUCOL"), []);
+}
+
+// Âge et mesures
+assert.deepEqual(lireMesures({ age: "1A", sexe: "F?", lp: " 73,5 ", lt: "23,8", ma: "17.5" }).mesures,
+  { age: "1A", sexe: "F?", lp: 73.5, lt: 23.8, ma: 17.5 });
+assert.equal(lireMesures({ age: "", sexe: "", lp: "", lt: " ", ma: "" }).mesures, null);
+assert.equal(lireMesures({ lp: "abc" }).raison, "LP : écris un nombre, en mm.");
+for (const lp of ["8", "12345", "8,25"]) assert.equal(lireMesures({ lp }).mesures.lp, Number(lp.replace(",", ".")));
+for (const lp of ["123456", "8,255", "-8", "8 5"]) assert.ok(lireMesures({ lp }).raison, lp);
+assert.equal(lireMesures({ ma: "0" }).raison, "Masse : écris un nombre, en grammes.");
+assert.deepEqual(texteMesures({ age: "1A", lp: 62, lt: 23.8, ma: 17.5 }), ["LP 62 mm", "LT 23,8 mm", "17,5 g"]);
+assert.deepEqual(texteMesures(undefined), []);
+{
+  const ligne = csvIndex([ligneArchive({ bague: "GA1", mesures: { age: "+1A", sexe: "M", lp: 73.5, ma: 18 } }, { vue: "tete" })]);
+  assert.ok(ligne.split("\r\n")[1].endsWith(";+1A;M;73.5;;18"));
+  const ts = "2026-11-09T10:00:00.000Z";
+  const vue = (id) => ({ [id]: { ts } });
+  const a = { bague: "GA1", vues: vue("tete"), mesures: { age: "1A", lp: 62 } };
+  assert.deepEqual(corrigerFiche(a, "GA2", null, false, ts).fiche.mesures, a.mesures);
+  const cadre = { x: 0.1, y: 0.2, c: 0.5 };
+  assert.deepEqual(corrigerFiche({ ...a, vues: { tete: { ts, cadre } } }, "GA2", null, false, ts).fiche.vues.tete.cadre, cadre);
+  const b = { bague: "GA2", vues: vue("aile"), mesures: { lp: 62, ma: 18 } };
+  assert.deepEqual(corrigerFiche(a, "GA2", b, false, ts).fiche.mesures, { lp: 62, ma: 18, age: "1A" });
+  const refus = corrigerFiche(a, "GA2", { ...b, mesures: { age: "+1A", lp: 62 } }, false, ts);
+  assert.equal(refus.fiche, undefined);
+  assert.match(refus.raison, /mêmes valeurs : âge/);
+}
+
+// Fiches d'entraînement
+{
+  assert.equal(nomFiches(new Date(2026, 10, 8, 7, 5)), "birdfile_fiches_20261108_0705.pdf");
+  const ts = "2026-08-14T08:00:00.000Z";
+  const oiseau = {
+    bague: "GA41207", code: "PHOOCH", vues: { aile: { ts: "2026-08-15T08:02:00.000Z" }, tete: { ts } },
+    mesures: { age: "1A", sexe: "M", lp: 85.5 },
+  };
+  assert.deepEqual(fichesPossibles([oiseau, { ...oiseau, code: "" }, { ...oiseau, vues: {} }]), [oiseau]);
+  assert.deepEqual(vuesOrdonnees(oiseau), ["aile", "tete"]);
+  assert.deepEqual(vuesOrdonnees({ vues: Object.fromEntries(Object.keys(VUES).map((id) => [id, {}])) }).sort(), Object.keys(VUES).sort());
+  assert.equal(dateCapture(oiseau), "14 août 2026");
+  const attendu = ["PHOOCH Rougequeue noir", "Phoenicurus ochruros", "Âge : 1A", "Sexe : M", "Bague : GA41207"];
+  assert.deepEqual(reponse(oiseau, { nom: "Rougequeue noir", latin: "Phoenicurus ochruros" }), attendu);
+  assert.deepEqual(reponse({ bague: "GA1", code: "PHOOCH", latin: "Phoenicurus ochruros" }), ["PHOOCH", "Phoenicurus ochruros", "Âge : non noté", "Sexe : non noté", "Bague : GA1"]);
+  // Recadrage : le point visé ne bouge pas, le cadre reste dans la photo, le 4:3 aussi.
+  const proche = (a, b) => ["x", "y", "c"].every((k) => Math.abs(a[k] - b[k]) < 1e-9);
+  assert.ok(proche(bougerCadre(PHOTO_ENTIERE, { zoom: 2 }), { x: 0.25, y: 0.25, c: 0.5 }));
+  assert.ok(proche(bougerCadre(PHOTO_ENTIERE, { zoom: 2, px: 0, py: 1 }), { x: 0, y: 0.5, c: 0.5 }));
+  assert.ok(proche(bougerCadre({ x: 0.25, y: 0.25, c: 0.5 }, { dx: 0.1, dy: -0.2 }), { x: 0.2, y: 0.35, c: 0.5 }));
+  assert.ok(proche(bougerCadre({ x: 0.25, y: 0.25, c: 0.5 }, { dx: 9, dy: -9 }), { x: 0, y: 0.5, c: 0.5 }));
+  assert.ok(proche(bougerCadre({ x: 0.5, y: 0.1, c: 0.5 }, { zoom: 0.1 }), PHOTO_ENTIERE));
+  assert.ok(proche(bougerCadre(PHOTO_ENTIERE, { zoom: 50 }), { x: 1 / 3, y: 1 / 3, c: 1 / 3 }));
+  assert.deepEqual(zoneCadre(undefined, 4080, 3072), { x: 0, y: 0, w: 4080, h: 3072 });
+  assert.deepEqual(zoneCadre({ x: 0.25, y: 0.5, c: 0.5 }, 4080, 3072), { x: 1020, y: 1536, w: 2040, h: 1536 });
+  for (let c = 1 / 3; c < 1; c += 0.0137) {
+    const zone = zoneCadre({ x: 1 - c, y: 1 - c, c }, 4080, 3072);
+    assert.ok(zone.x + zone.w === 4080 && zone.y + zone.h === 3072, `cadre ${c}, un pixel hors de la photo`);
+  }
+  // Montage : page remplie, photos entières en 4:3, rien ne se recouvre, carte lisible.
+  for (let n = 1; n <= 9; n++) {
+    for (const variante of [0, 1]) {
+      const { photos, carte } = montage(n, variante);
+      const nom = `montage ${n}, variante ${variante}`;
+      const cases = [...photos, carte];
+      assert.equal(photos.length, n, nom);
+      for (const c of photos) assert.ok(Math.abs(c.w / c.h - 4 / 3) < 0.001 && c.w >= 160, nom);
+      assert.ok((carte.w >= 165 && carte.h >= 215) || (carte.w >= 235 && carte.h >= 118) || (carte.w >= 560 && carte.h >= 60), `${nom}, carte ${carte.w} x ${carte.h}`);
+      for (const [i, c] of cases.entries()) {
+        assert.ok(c.x > -0.1 && c.y > -0.1 && c.x + c.w < 960.1 && c.y + c.h < 540.1, nom);
+        for (const d of cases.slice(i + 1)) {
+          assert.ok(c.x + c.w <= d.x || d.x + d.w <= c.x || c.y + c.h <= d.y || d.y + d.h <= c.y, nom);
+        }
+      }
+      const pleine = cases.reduce((t, c) => t + c.w * c.h, 0) / (960 * 540);
+      assert.ok(pleine > 0.98, `${nom}, page remplie à ${pleine}`);
+      for (let i = 1; i < n; i++) assert.ok(photos[i - 1].w >= photos[i].w - 0.51, nom);
+    }
+  }
+
+  const pdf = creerPdf(new Date(2026, 7, 14));
+  for (let i = 0; i < 2; i++) {
+    pdf.page({ date: dateCapture(oiseau), mesures: oiseau.mesures, reponse: attendu, photos: [{ data: Uint8Array.of(0xff, 0xd8, 0xff, 0xd9), w: 1600, h: 1200 }] });
+  }
+  const octets = Buffer.concat(pdf.fin());
+  const texte = octets.toString("latin1");
+  const xref = Number(texte.match(/startxref\n(\d+)/)[1]);
+  assert.ok(texte.startsWith("xref", xref));
+  const entrees = texte.slice(xref).match(/^\d{10} 00000 n $/gm);
+  entrees.forEach((e, i) => assert.ok(texte.startsWith(`${i + 1} 0 obj`, Number(e.slice(0, 10))), `objet ${i + 1}`));
+  assert.match(texte, /\/Count 2 /);
+  // Deux champs du même nom se rempliraient ensemble.
+  assert.deepEqual([...texte.matchAll(/\/T \((\w+)\)/g)].map((m) => m[1]), ["lp_1", "lt_1", "ma_1", "lp_2", "lt_2", "ma_2"]);
+  // La réponse est dans la note et dans les propriétés, jamais dans ce qui est dessiné.
+  const utf16 = (t) => [...t].map((ch) => ch.charCodeAt(0).toString(16).toUpperCase().padStart(4, "0")).join("");
+  const dessine = [...texte.matchAll(/<([0-9A-F]*)> Tj/g)].map((m) => Buffer.from(m[1], "hex").toString("latin1")).join(" ");
+  assert.equal(texte.split(utf16("PHOOCH")).length - 1, 4);
+  assert.ok(texte.includes(utf16("Page 1 : PHOOCH")) && texte.includes(utf16("Page 2 : PHOOCH")));
+  assert.ok(!dessine.includes("Fiche") && dessine.includes("14 août 2026") && dessine.includes("85,5"));
+  assert.equal((texte.match(/\/FT \/Tx/g) || []).length, 6);
+  for (const secret of ["PHOOCH", "Rougequeue", "1A", "GA41207"]) assert.equal(dessine.includes(secret), false, secret);
+}
+
+// Le PDF relu comme un lecteur le ferait, sur toutes les mosaïques : rien ne sort de la page, rien ne se
+// recouvre, chaque libellé est à côté de sa case.
+{
+  const pdf = creerPdf(new Date(2026, 7, 14, 6, 5, 4));
+  const modeles = [];
+  for (let n = 1; n <= 9; n++) for (let v = 0; v < 2; v++) modeles.push(montage(n, v));
+  const mesures = { lp: 138.5, lt: 23.8, ma: 1250 };
+  for (const { photos } of modeles) {
+    // 1600 x 1190 : pas tout à fait 4:3, la photo doit quand même couvrir sa case.
+    pdf.page({ date: "23 septembre 2026", mesures, reponse: ["X"], photos: photos.map((_, i) => ({ data: Uint8Array.of(0xff), w: 1600, h: i % 2 ? 1190 : 1210 })) });
+  }
+  const texte = Buffer.concat(pdf.fin()).toString("latin1");
+  const table = texte.slice(Number(texte.match(/startxref\n(\d+)/)[1]));
+  const objets = [...table.matchAll(/^(\d{10}) 00000 n $/gm)].map((m) => texte.slice(Number(m[1]), texte.indexOf("\nendobj", Number(m[1]))));
+  const objet = (n) => objets[n - 1];
+  const nombres = (t) => t.trim().split(/\s+/).map(Number);
+  const reference = (t, cle) => objet(Number(t.match(new RegExp(`${cle} (\\d+) 0 R`))[1]));
+  const pres = (a, b, marge = 0.02) => Math.abs(a - b) <= marge;
+  const dans = (a, b, marge = 0) => a[0] >= b[0] + marge && a[1] >= b[1] + marge && a[2] <= b[2] - marge && a[3] <= b[3] - marge;
+  const separes = (a, b) => a[2] <= b[0] || b[2] <= a[0] || a[3] <= b[1] || b[3] <= a[1];
+  // Largeurs d'Helvetica gras, en millièmes du corps. Septembre est le mois le plus long.
+  const LARGEURS = { " ": 278, ",": 278, t: 333, r: 389, b: 611, g: 611, p: 611, n: 611, o: 611, m: 889, L: 611, P: 667, T: 611, M: 833, R: 722 };
+  const largeurTexte = (mot, corps) => ([...mot].reduce((t, ch) => t + (LARGEURS[ch] ?? 556), 0) * corps) / 1000;
+  const textes = (t) => [...t.matchAll(/BT \/F1 (\d+) Tf ([\d. ]+) rg ([-\d.]+) ([-\d.]+) Td <([0-9A-F]*)> Tj ET/g)].map((m) => {
+    const mot = Buffer.from(m[5], "hex").toString("latin1");
+    return { mot, boite: [+m[3], +m[4], +m[3] + largeurTexte(mot, m[1]), +m[4] + 0.75 * m[1]] };
+  });
+  assert.match(table, new RegExp(`^xref\\n0 ${objets.length + 1}\\n0000000000 65535 f \\n[^]*/Size ${objets.length + 1} /Root 1 0 R`));
+  for (const [, n, g] of texte.matchAll(/(\d+) (\d+) R\b/g)) assert.ok(objet(+n) && g === "0", `référence ${n} ${g} R`);
+  for (const [, c] of texte.matchAll(/((?:[\d.]+ ){3})rg/g)) assert.ok(nombres(c).every((x) => x <= 1), `couleur ${c}`);
+  assert.match(reference(table, "/Info"), /\(D:20260814060504\)/);
+  const pages = [...reference(objet(1), "/Pages").matchAll(/(\d+) 0 R/g)].map((m) => objet(+m[1]));
+  assert.equal(pages.length, modeles.length);
+  assert.equal([...objet(1).match(/\/Fields \[(.*?)\]/)[1].matchAll(/(\d+) 0 R/g)].length, 3 * modeles.length);
+  for (const [i, page] of pages.entries()) {
+    const nom = `page ${i + 1}`;
+    assert.match(page, /\/MediaBox \[0 0 960 540\]/);
+    const dessin = reference(page, "/Contents");
+    const bas = ({ x, y, w, h }) => [x, 540 - y - h, x + w, 540 - y];
+    const { photos, carte } = modeles[i];
+    const places = [...dessin.matchAll(/q ([-\d. ]+) re W n ([-\d. ]+) cm \/I(\d+) Do Q/g)].map((m) => {
+      const [x, y, w, h] = nombres(m[1]);
+      const [iw, b, c, ih, ix, iy] = nombres(m[2]);
+      const taille = reference(page, `/I${m[3]}`).match(/\/Width (\d+) \/Height (\d+) .*\/BitsPerComponent 8 /);
+      assert.ok(b === 0 && c === 0 && pres(iw / ih, taille[1] / taille[2], 0.001), `${nom}, photo déformée`);
+      assert.ok(ix <= x + 0.02 && iy <= y + 0.02 && ix + iw >= x + w - 0.02 && iy + ih >= y + h - 0.02, `${nom}, case mal couverte`);
+      assert.ok(pres(iw, w) || pres(ih, h), `${nom}, photo trop rognée`);
+      assert.ok(pres(ix + iw / 2, x + w / 2) && pres(iy + ih / 2, y + h / 2), `${nom}, photo décentrée`);
+      return [x, y, x + w, y + h];
+    });
+    assert.equal(places.length, photos.length, nom);
+    photos.forEach((p, k) => assert.ok(bas(p).every((v, j) => pres(v, places[k][j])), `${nom}, case ${k}`));
+    const [cx, cy, cw, ch] = nombres(dessin.match(/rg ([-\d. ]+) re f/)[1]);
+    const fond = [cx, cy, cx + cw, cy + ch];
+    assert.ok(bas(carte).every((v, j) => pres(v, fond[j])), `${nom}, carte`);
+
+    const annotations = [...page.match(/\/Annots \[(.*?)\]/)[1].matchAll(/(\d+) 0 R/g)].map((m) => objet(+m[1]));
+    const rects = annotations.map((a) => nombres(a.match(/\/Rect \[(.*?)\]/)[1]));
+    const vues = annotations.map((a) => reference(a, "/AP << /N"));
+    assert.equal(annotations.length, 4, nom);
+    assert.match(annotations[3], /\/Subtype \/Text .*\/F 0 /);
+    const ecrits = textes(dessin);
+    assert.deepEqual(ecrits.map((t) => t.mot), ["23 septembre 2026", "LP, mm", "LT, mm", "Masse, g"], nom);
+    const blocs = [...rects, ...ecrits.map((t) => t.boite)];
+    blocs.forEach((b, k) => {
+      assert.ok(dans(b, fond, 8), `${nom}, bloc ${k} hors de la carte`);
+      for (const c of blocs.slice(k + 1)) assert.ok(separes(b, c), `${nom}, bloc ${k} recouvert`);
+    });
+    // Les coins arrondis partent des quatre bords de la case : fond blanc et champ au même endroit.
+    const blancs = [...dessin.matchAll(/^1 1 1 rg (.*) h {2}f$/gm)].map((m) => {
+      const v = nombres(m[1].replace(/[a-z]/g, " "));
+      const x = v.filter((_, k) => k % 2 === 0);
+      const y = v.filter((_, k) => k % 2);
+      return [Math.min(...x), Math.min(...y), Math.max(...x), Math.max(...y)];
+    });
+    assert.equal(blancs.length, 3, nom);
+    ["138,5", "23,8", "1250"].forEach((valeur, k) => {
+      const r = rects[k];
+      assert.match(annotations[k], /\/Subtype \/Widget \/FT \/Tx .*\/Q 1 \/MaxLen 8 \/F 4 /);
+      assert.ok(r[2] - r[0] >= 50 && r[3] - r[1] >= 25, `${nom}, case ${k} trop petite : ${r}`);
+      assert.ok(blancs[k].every((v, j) => pres(v, r[j])), `${nom}, fond de la case ${k}`);
+      const l = ecrits[k + 1].boite;
+      const dessus = pres(l[0], r[0]) && l[1] - r[3] >= 3 && l[1] - r[3] <= 10;
+      const gauche = r[0] - l[0] <= 70 && pres((l[1] + l[3]) / 2, (r[1] + r[3]) / 2, 3);
+      assert.ok(dessus || gauche, `${nom}, libellé ${k} loin de sa case`);
+      // La valeur déjà connue est au milieu de sa case.
+      const [t] = textes(vues[k]);
+      const boite = nombres(vues[k].match(/\/BBox \[(.*?)\]/)[1]);
+      assert.equal(t.mot, valeur);
+      assert.ok(boite[0] === 0 && boite[1] === 0 && pres(boite[2], r[2] - r[0]) && pres(boite[3], r[3] - r[1]), nom);
+      assert.ok(pres((t.boite[0] + t.boite[2]) / 2, boite[2] / 2, 0.1) && pres((t.boite[1] + t.boite[3]) / 2, boite[3] / 2, 1), `${nom}, valeur ${valeur} décentrée`);
+    });
+    const [bouton] = textes(vues[3]);
+    assert.equal(bouton.mot, "Réponse");
+    assert.ok(dans(bouton.boite, nombres(vues[3].match(/\/BBox \[(.*?)\]/)[1]), 4), `${nom}, bouton`);
+    assert.ok(pres(rects[3][2] - rects[3][0], 84) && pres(rects[3][3] - rects[3][1], 26), nom);
+  }
+}
+
+// Hors ligne : tout module et toute donnée chargés par la page sont dans le cache.
+{
+  const sw = readFileSync("sw.js", "utf8");
+  const app = readFileSync("app.js", "utf8");
+  for (const [, nom] of app.matchAll(/"\.\/([\w.]+\.(?:js|json))"/g)) {
+    if (nom !== "sw.js") assert.ok(sw.includes(`"./${nom}"`), `${nom} absent de sw.js`);
+  }
+}
+
 const traces = [
   /[A-Z]:[\\/]Users[\\/]/i,
   /\/(home|Users)\/[a-z]/,
@@ -455,7 +705,7 @@ const traces = [
   /@gmail\.|@outlook\.|@hotmail\./i,
   /-?\d{1,2}\.\d{5,},\s*-?\d{1,3}\.\d{5,}/,
 ];
-const textes = new Set([".js", ".mjs", ".css", ".html", ".md", ".py", ".webmanifest", ".txt", ".xml"]);
+const textes = new Set([".js", ".mjs", ".json", ".css", ".html", ".md", ".py", ".webmanifest", ".txt", ".xml"]);
 for (const nom of readdirSync(".")) {
   if (nom === "especes.json" || !textes.has(extname(nom))) continue;
   const texte = readFileSync(nom, "utf8");

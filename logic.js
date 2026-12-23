@@ -106,6 +106,40 @@ export function searchEspeces(list, query, limit = 40) {
   return hits.slice(0, limit);
 }
 
+const CATEGORIES = { F: "Femelle", M: "Mâle", VOL: "Volant", PUL: "Poussin" };
+const POSITIONS = { Ta: "au tarse", Ti: "au tibia" };
+
+function detailBague(type, position) {
+  const mm = (n) => String(n).replace(".", ",");
+  return [type.m, `${mm(type.d)} x ${mm(type.h)} mm`, type.s, POSITIONS[position]].filter(Boolean).join(", ");
+}
+
+// Tailles du CRBPO pour un code. Une sous-espèce absente de la table reprend la taille de l'espèce,
+// une espèce connue seulement par ses sous-espèces les montre toutes.
+export function baguesConseillees(ref, code) {
+  const c = cleanBague(code);
+  const table = ref?.especes || {};
+  if (c.length < 6) return [];
+  const espece = c.slice(0, 6);
+  let sources = [c, espece].filter((k) => table[k]).slice(0, 1);
+  if (!sources.length && c === espece) sources = Object.keys(table).filter((k) => k.startsWith(c));
+  return sources.flatMap((source) => table[source].map((ligne) => {
+    const type = ref.types[ligne.t];
+    const autres = (ligne.a || []).map(([i, position]) => `${ref.types[i].p}, ${detailBague(ref.types[i], position)}`);
+    const categorie = CATEGORIES[ligne.k] || "";
+    const suite = [
+      autres.length ? `Sinon ${autres.join(", ou ")}` : "",
+      ligne.n || "",
+      source === c ? "" : `Taille de ${source}`,
+    ].filter(Boolean);
+    if (!type) return { titre: "", detail: ligne.n || "Taille de bague non précisée" };
+    return {
+      titre: categorie ? `${categorie}, bague ${type.p}` : `Bague ${type.p}`,
+      detail: [detailBague(type, ligne.o), ...suite].join(". "),
+    };
+  }));
+}
+
 export function protocole(code) {
   const resultat = protocoleVues(code);
   return { ...resultat, cri: niveauCri(code) };
@@ -190,6 +224,35 @@ export function codeApresOuverture(codeSession, record) {
   return record.code || "";
 }
 
+// Âge, sexe, LP, LT et masse : facultatifs, pour les fiches d'entraînement et index.csv.
+export const AGES = ["PUL", "VOL", "1A", "1A?", "+1A", "+1A?", "2A", "2A?", "+2A", "3A", "+3A", "4A", "+4A"];
+export const SEXES = ["M", "M?", "F", "F?"];
+const NOMS_MESURES = { age: "âge", sexe: "sexe", lp: "LP", lt: "LT", ma: "masse" };
+
+export function lireMesures(saisie) {
+  const mesures = {};
+  if (AGES.includes(saisie.age)) mesures.age = saisie.age;
+  if (SEXES.includes(saisie.sexe)) mesures.sexe = saisie.sexe;
+  for (const [cle, unite] of [["lp", "mm"], ["lt", "mm"], ["ma", "grammes"]]) {
+    const texte = String(saisie[cle] || "").trim().replace(",", ".");
+    if (!texte) continue;
+    if (!/^\d{1,5}(\.\d{1,2})?$/.test(texte) || Number(texte) === 0) {
+      return { raison: `${cle === "ma" ? "Masse" : NOMS_MESURES[cle]} : écris un nombre, en ${unite}.` };
+    }
+    mesures[cle] = Number(texte);
+  }
+  return { mesures: Object.keys(mesures).length ? mesures : null };
+}
+
+export function texteMesures(mesures) {
+  const fr = (n) => String(n).replace(".", ",");
+  return [
+    mesures?.lp ? `LP ${fr(mesures.lp)} mm` : "",
+    mesures?.lt ? `LT ${fr(mesures.lt)} mm` : "",
+    mesures?.ma ? `${fr(mesures.ma)} g` : "",
+  ].filter(Boolean);
+}
+
 // Correction d'une fiche gardée : numéro et contrôle. Les médias et l'espèce suivent.
 // Une fiche qui a déjà des médias sous le bon numéro est complétée, jamais écrasée.
 export function corrigerFiche(fiche, saisie, cible, controle, ts) {
@@ -208,6 +271,10 @@ export function corrigerFiche(fiche, saisie, cible, controle, ts) {
   if (fiche.code && autre.code && fiche.code !== autre.code) {
     return { raison: `${bague} est notée ${autre.code}, cette fiche ${fiche.code}. Rien n'est changé. Retire l'espèce de l'une des deux.` };
   }
+  const contraires = Object.keys(fiche.mesures || {}).filter((cle) => autre.mesures?.[cle] != null && autre.mesures[cle] !== fiche.mesures[cle]);
+  if (contraires.length) {
+    return { raison: `${bague} n'a pas les mêmes valeurs : ${contraires.map((cle) => NOMS_MESURES[cle]).join(", ")}. Rien n'est changé. Corrige l'une des deux fiches.` };
+  }
   const espece = fiche.code ? fiche : autre;
   const fusion = {
     ...autre,
@@ -220,6 +287,7 @@ export function corrigerFiche(fiche, saisie, cible, controle, ts) {
     modifie: ts,
   };
   for (const type of ["cri", "memo"]) if (fiche[type]?.blob) fusion[type] = fiche[type];
+  if (fiche.mesures) fusion.mesures = { ...autre.mesures, ...fiche.mesures };
   return { fiche: fusion, fusion: true };
 }
 
@@ -689,15 +757,16 @@ function dosStamp(date) {
   return [time, day];
 }
 
-// Morceaux du ZIP, sans recopier les fichiers : new Blob(zipParts(...)) évite un gros bloc en mémoire.
-export function zipParts(files, date) {
+// Le ZIP s'écrit fichier après fichier. La page passe `ranger` pour mettre chaque fichier dans un Blob
+// dès qu'il est lu : une grosse session ne tient jamais entière en mémoire.
+export function creerZip(date, ranger = (morceaux) => morceaux) {
   const [time, day] = dosStamp(date);
   const parts = [];
   const centrals = [];
   let offset = 0;
-  for (const file of files) {
-    const name = new TextEncoder().encode(file.name);
-    const data = toU8(file.data);
+  const ajouter = (nom, contenu) => {
+    const name = new TextEncoder().encode(nom);
+    const data = toU8(contenu);
     const crc = crc32(data);
     const local = concatBytes([
       u32(0x04034b50),
@@ -734,26 +803,30 @@ export function zipParts(files, date) {
       name,
     ]);
     offset += local.length + data.length;
-    parts.push(local, data);
+    parts.push(...ranger([local, data]));
     centrals.push(central);
-  }
-  const centralBytes = concatBytes(centrals);
-  const end = concatBytes([
-    u32(0x06054b50),
-    u16(0),
-    u16(0),
-    u16(files.length),
-    u16(files.length),
-    u32(centralBytes.length),
-    u32(offset),
-    u16(0),
-  ]);
-  parts.push(centralBytes, end);
-  return parts;
+  };
+  const fin = () => {
+    const centralBytes = concatBytes(centrals);
+    const end = concatBytes([
+      u32(0x06054b50),
+      u16(0),
+      u16(0),
+      u16(centrals.length),
+      u16(centrals.length),
+      u32(centralBytes.length),
+      u32(offset),
+      u16(0),
+    ]);
+    return [...parts, centralBytes, end];
+  };
+  return { ajouter, fin };
 }
 
 export function buildZip(files, date) {
-  return concatBytes(zipParts(files, date));
+  const zip = creerZip(date);
+  for (const file of files) zip.ajouter(file.name, file.data);
+  return concatBytes(zip.fin());
 }
 
 function concatBytes(parts) {
@@ -801,12 +874,17 @@ export function ligneArchive(oiseau, extra, libelle) {
     mm_par_px: "",
     prise: "",
     duree_s: "",
+    age: oiseau?.mesures?.age || "",
+    sexe: oiseau?.mesures?.sexe || "",
+    lp: oiseau?.mesures?.lp ?? "",
+    lt: oiseau?.mesures?.lt ?? "",
+    ma: oiseau?.mesures?.ma ?? "",
     ...extra,
   };
 }
 
 export function csvIndex(rows) {
-  const header = ["bague", "code", "nom", "latin", "controle", "vue", "fichier", "largeur", "hauteur", "zoom", "focale_35mm", "distance_m", "mm_par_px", "prise", "duree_s"];
+  const header = ["bague", "code", "nom", "latin", "controle", "vue", "fichier", "largeur", "hauteur", "zoom", "focale_35mm", "distance_m", "mm_par_px", "prise", "duree_s", "age", "sexe", "lp", "lt", "ma"];
   const lines = [header.join(";")];
   for (const row of rows) {
     lines.push(header.map((key) => csvField(row[key])).join(";"));
@@ -1032,8 +1110,16 @@ export function etatSauvegarde(oiseaux, dernierZip, maintenant) {
   return { n, rappel: n > 0 && age > RAPPEL_ZIP_MS };
 }
 
-// birdfile_AAAAMMJJ_HHMM.zip, heure locale, à la minute.
-export function nomZip(date) {
+// AAAAMMJJ_HHMM, heure locale, à la minute.
+function horodatage(date) {
   const deux = (n) => String(n).padStart(2, "0");
-  return `birdfile_${date.getFullYear()}${deux(date.getMonth() + 1)}${deux(date.getDate())}_${deux(date.getHours())}${deux(date.getMinutes())}.zip`;
+  return `${date.getFullYear()}${deux(date.getMonth() + 1)}${deux(date.getDate())}_${deux(date.getHours())}${deux(date.getMinutes())}`;
+}
+
+export function nomZip(date) {
+  return `birdfile_${horodatage(date)}.zip`;
+}
+
+export function nomFiches(date) {
+  return `birdfile_fiches_${horodatage(date)}.pdf`;
 }

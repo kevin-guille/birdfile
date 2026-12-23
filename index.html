@@ -28,7 +28,7 @@
   <link rel="icon" href="./icon-192.png" sizes="192x192">
   <link rel="apple-touch-icon" href="./icon-192.png">
   <link rel="sitemap" type="application/xml" title="Sitemap" href="https://kevin-guille.github.io/birdfile/sitemap.xml">
-  <link rel="stylesheet" href="./app.css?v=28">
+  <link rel="stylesheet" href="./app.css?v=29">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -55,7 +55,9 @@
     "featureList": [
       "Recherche d'un code oiseau, du nom français et du nom latin",
       "Fiche d'oiseau en main, avec photos de détail liées au numéro de bague et à la date",
-      "Export ZIP et index.csv, une ligne par photo ou par son"
+      "Export ZIP et index.csv, une ligne par photo ou par son",
+      "Taille de bague conseillée par le CRBPO pour chaque code",
+      "Fiches d'entraînement à l'identification en main, en PDF, réponse cachée"
     ]
   }
   </script>
@@ -107,14 +109,47 @@
       <button type="button" id="memo" hidden>Mémo vocal</button>
       <audio id="memo-audio" controls hidden></audio>
       <button type="button" id="suivante">Bague suivante</button>
+      <p id="mesures-ligne"></p>
+      <button type="button" id="mesures" hidden>Âge et mesures</button>
+      <div id="mesures-saisie" class="panneau" hidden>
+        <div class="row">
+          <div>
+            <label for="mesures-age">Âge</label>
+            <select id="mesures-age"></select>
+          </div>
+          <div>
+            <label for="mesures-sexe">Sexe</label>
+            <select id="mesures-sexe"></select>
+          </div>
+        </div>
+        <div class="row trois">
+          <div>
+            <label for="mesures-lp">LP, en mm</label>
+            <input id="mesures-lp" inputmode="decimal" autocomplete="off" enterkeyhint="next">
+          </div>
+          <div>
+            <label for="mesures-lt">LT, en mm</label>
+            <input id="mesures-lt" inputmode="decimal" autocomplete="off" enterkeyhint="next">
+          </div>
+          <div>
+            <label for="mesures-ma">Masse, en g</label>
+            <input id="mesures-ma" inputmode="decimal" autocomplete="off" enterkeyhint="done">
+          </div>
+        </div>
+        <p id="mesures-info" class="refus" role="status"></p>
+        <div class="row">
+          <button type="button" id="mesures-non">Annuler</button>
+          <button type="button" id="mesures-oui" class="primaire">Enregistrer</button>
+        </div>
+      </div>
       <button type="button" id="corriger" hidden>Corriger la bague</button>
-      <div id="correction" hidden>
+      <div id="correction" class="panneau" hidden>
         <label for="correction-bague">Bon numéro. Les photos, les sons et l'espèce suivent.</label>
         <div class="clamp">
           <input id="correction-bague" inputmode="text" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done">
         </div>
         <button type="button" id="correction-controle" aria-pressed="false">Contrôle : non</button>
-        <p id="correction-info" role="status"></p>
+        <p id="correction-info" class="refus" role="status"></p>
         <div class="row">
           <button type="button" id="correction-non">Annuler</button>
           <button type="button" id="correction-oui" class="primaire">Corriger</button>
@@ -133,7 +168,20 @@
       <p id="bilan"></p>
       <p id="ios-memoire" hidden></p>
       <button type="button" id="zip" class="primaire">Télécharger le ZIP</button>
-      <p id="zip-lieu" hidden></p>
+      <p id="zip-lieu" class="lieu" hidden></p>
+      <button type="button" id="fiches">Fiches d'entraînement</button>
+      <div id="fiches-choix" class="panneau" hidden>
+        <p>Un PDF, une page par oiseau : ses photos, la date, et trois cases à compléter, LP, LT et masse. L'espèce, l'âge, le sexe et la bague sont dans la note Réponse de la page, et dans les propriétés du PDF.</p>
+        <p id="fiches-info" role="status"></p>
+        <button type="button" id="fiches-tout"></button>
+        <p id="fiches-aide">Touche une photo pour la recadrer. L'original ne change pas.</p>
+        <div id="fiches-liste"></div>
+        <div class="row">
+          <button type="button" id="fiches-non">Fermer</button>
+          <button type="button" id="fiches-oui" class="primaire">Créer le PDF</button>
+        </div>
+        <p id="fiches-lieu" class="lieu" hidden></p>
+      </div>
       <div id="liste"></div>
       <button type="button" id="effacer">Tout effacer</button>
     </section>
@@ -175,6 +223,19 @@
         <button type="button" id="refaire">Refaire</button>
         <button type="button" id="refaire-natif" hidden>Appareil du téléphone</button>
         <button type="button" id="garder" class="primaire">Garder</button>
+      </div>
+    </div>
+  </section>
+  <section id="recadrage" hidden role="dialog" aria-modal="true" aria-labelledby="recadrage-titre">
+    <p id="recadrage-titre"></p>
+    <div id="recadrage-cadre"><img id="recadrage-img" alt="" draggable="false"></div>
+    <div id="recadrage-reglages">
+      <p>Glisse la photo. Agrandis avec deux doigts ou avec le curseur.</p>
+      <input id="recadrage-zoom" type="range" min="1" max="3" step="0.01" aria-label="Agrandissement">
+      <button type="button" id="recadrage-entiere">Photo entière</button>
+      <div class="row">
+        <button type="button" id="recadrage-non">Annuler</button>
+        <button type="button" id="recadrage-oui" class="primaire">Garder ce cadre</button>
       </div>
     </div>
   </section>

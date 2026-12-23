@@ -1,9 +1,15 @@
 import {
+  PHOTO_ENTIERE, ZOOM_MAX, bougerCadre, creerPdf, dateCapture, fichesPossibles, reponse, vuesOrdonnees, zoneCadre,
+} from "./entrainement.js";
+import {
+  AGES,
   avisNettete,
+  baguesConseillees,
   barreEchelle,
   cleanBague,
   codeApresOuverture,
   corrigerFiche,
+  creerZip,
   criManquant,
   csvIndex,
   echelleEstimee,
@@ -18,22 +24,25 @@ import {
   lieuZip,
   indexEspeces,
   lireExifZoom,
+  lireMesures,
   ligneArchive,
   marqueVue,
+  nomFiches,
   nomZip,
   noteCri,
   photoAcceptable,
   protocole,
   searchEspeces,
+  SEXES,
   tagAudio,
   tagJpeg,
   target43,
+  texteMesures,
   tropPres,
   varianceLaplacien,
   VUES,
   vueSuivante,
   vuesManquantes,
-  zipParts,
   zoomArchive,
 } from "./logic.js";
 
@@ -42,6 +51,7 @@ const $ = (id) => document.getElementById(id);
 const state = {
   list: [],
   byCode: new Map(),
+  tailles: null,
   bague: "",
   code: "",
   mode: "serie",
@@ -61,6 +71,10 @@ const state = {
   choixPhoto: false,
   minis: new Map(),
   correction: "",
+  mesures: "",
+  fiches: null,
+  fichesEnCours: false,
+  recadrage: null,
   eveil: null,
   eveilDemande: false,
   eveilMinuterie: 0,
@@ -361,6 +375,12 @@ function renderBague() {
   $("corriger").disabled = bloque;
   $("correction").hidden = !state.correction;
   $("correction-oui").disabled = bloque;
+  if (state.mesures !== state.bague || !gardee) state.mesures = "";
+  $("mesures").hidden = !gardee || !!state.mesures;
+  $("mesures").disabled = bloque;
+  $("mesures-saisie").hidden = !state.mesures;
+  $("mesures-oui").disabled = bloque;
+  $("mesures-ligne").textContent = state.mesures ? "" : resumeMesures(record);
   $("retirer-espece").disabled = bloque;
   renderEspeceFiche();
   renderSons(proto, record);
@@ -390,13 +410,25 @@ function detailEspece(e) {
   return `<b>${esc(e.c)}</b> ${esc(e.f || "")}<small class="latin">${esc(e.s || "")}</small>`;
 }
 
+// La série de bague, la matière et la taille conseillées par le CRBPO, une ligne par catégorie.
+function detailBagues(code) {
+  return baguesConseillees(state.tailles, code)
+    .map((bague) => `<small class="taille-bague">${bague.titre ? `<b>${esc(bague.titre)}</b>, ` : ""}${esc(bague.detail)}.</small>`)
+    .join("");
+}
+
+function resumeMesures(record) {
+  const mesures = record?.mesures;
+  return [mesures?.age, mesures?.sexe, ...texteMesures(mesures)].filter(Boolean).join(", ");
+}
+
 function renderEspeceFiche() {
   const espece = state.byCode.get(state.code);
   const choisi = !!state.code;
   $("espece-saisie").hidden = choisi;
   $("espece-recherche").disabled = choisi;
   if (choisi) {
-    $("espece-ligne").innerHTML = `<b>${esc(state.code)}</b><span class="nom-espece">${esc(nomDuCode(state.code))}</span><small class="latin">${esc(espece?.s || "")}</small>`;
+    $("espece-ligne").innerHTML = `<b>${esc(state.code)}</b><span class="nom-espece">${esc(nomDuCode(state.code))}</span><small class="latin">${esc(espece?.s || "")}</small>${detailBagues(state.code)}`;
     $("retirer-espece").hidden = false;
     $("espece-recherche").value = "";
     $("espece-resultats").innerHTML = "";
@@ -488,7 +520,7 @@ function renderRappel() {
 function renderCode() {
   const q = $("recherche").value;
   const lignes = searchEspeces(state.list, q, 20);
-  $("resultats").innerHTML = lignes.map((e) => `<p class="resultat">${detailEspece(e)}</p>`).join("");
+  $("resultats").innerHTML = lignes.map((e) => `<p class="resultat">${detailEspece(e)}${detailBagues(e.c)}</p>`).join("");
 }
 
 function renderExport() {
@@ -507,6 +539,8 @@ function renderExport() {
   $("bilan").textContent = oiseaux.length
     ? `${morceauxBilan.join(", ")}.${alertes ? ` ${alertes}.` : ""}${attente}`
     : "Rien enregistré pour l'instant.";
+  $("fiches-lieu").hidden = true;
+  renderFiches();
   $("ios-memoire").hidden = !memoireFragile();
   $("ios-memoire").textContent = AVIS_IOS;
   $("liste").innerHTML = oiseaux.map((oiseau) => {
@@ -520,6 +554,49 @@ function renderExport() {
     else if (criManquant(oiseau.code, false)) morceaux.push(`<span class="manque">cri manquant</span>`);
     if (oiseau.memo?.blob) morceaux.push("mémo");
     return `<button type="button" class="oiseau" data-ouvrir="${esc(oiseau.bague)}"><b>${esc(oiseau.bague)}</b> ${esc(oiseau.code || "")}<br>${morceaux.join(", ")}</button>`;
+  }).join("");
+}
+
+const REGLAGE_FICHES = { largeur: 1600, qualite: 0.75 };
+
+// La même règle montre le cadre dans la liste et dans l'écran de recadrage.
+function styleCadre(cadre) {
+  const { x, y, c } = cadre || PHOTO_ENTIERE;
+  return `width:${100 / c}%;height:${100 / c}%;left:${(-100 * x) / c}%;top:${(-100 * y) / c}%`;
+}
+
+function vignettesFiche(oiseau, gardees) {
+  return vuesOrdonnees(oiseau).map((id) => {
+    const vue = oiseau.vues[id];
+    const nom = VUES[id].label;
+    const mini = urlMini(vue, `${oiseau.bague}:${id}`, gardees);
+    const contenu = mini ? `<img src="${mini}" alt="" style="${styleCadre(vue.cadre)}">` : `<span>${esc(nom)}</span>`;
+    return `<button type="button" class="vignette${vue.cadre ? " recadree" : ""}" data-recadrer="${esc(oiseau.bague)}" data-vue="${id}" aria-label="${esc(`Recadrer ${nom}, ${oiseau.bague}`)}">${contenu}</button>`;
+  }).join("");
+}
+
+function renderFiches() {
+  const possibles = state.fiches ? fichesPossibles([...state.oiseaux.values()]) : [];
+  $("fiches").hidden = !!state.fiches;
+  $("fiches-choix").hidden = !state.fiches;
+  if (!state.fiches) return;
+  possibles.sort((a, b) => a.bague.localeCompare(b.bague));
+  const choisies = possibles.filter((oiseau) => state.fiches.has(oiseau.bague));
+  const reste = state.oiseaux.size - possibles.length;
+  const morceaux = [possibles.length
+    ? `${pluriel(choisies.length, "oiseau choisi", "oiseaux choisis")} sur ${possibles.length}.`
+    : "Aucun oiseau n'a une photo et une espèce."];
+  if (possibles.length && reste) morceaux.push(`${pluriel(reste, "bague", "bagues")} sans photo ou sans espèce, donc sans fiche.`);
+  $("fiches-info").textContent = morceaux.join(" ");
+  $("fiches-tout").hidden = !possibles.length;
+  $("fiches-tout").textContent = choisies.length === possibles.length ? "Tout enlever" : "Tout choisir";
+  $("fiches-oui").disabled = !choisies.length || state.fichesEnCours;
+  $("fiches-aide").hidden = !choisies.length;
+  const gardees = new Set();
+  $("fiches-liste").innerHTML = possibles.map((oiseau) => {
+    const choisie = state.fiches.has(oiseau.bague);
+    const detail = [pluriel(vuesOrdonnees(oiseau).length, "photo", "photos"), resumeMesures(oiseau) || "sans âge ni mesures"];
+    return `<button type="button" class="oiseau" data-fiche="${esc(oiseau.bague)}" aria-pressed="${choisie}"><b>${esc(oiseau.bague)}</b> ${esc(oiseau.code)}<br>${esc(detail.join(", "))}</button>${choisie ? `<div class="vignettes">${vignettesFiche(oiseau, gardees)}</div>` : ""}`;
   }).join("");
 }
 
@@ -655,6 +732,43 @@ async function corriger() {
   if (!!record.controle !== fiche.controle) morceaux.push(`Contrôle : ${fiche.controle ? "oui" : "non"}.`);
   if (localStorage.getItem(ZIP_KEY)) morceaux.push("Refais le ZIP.");
   dire(morceaux.join(" "));
+}
+
+function ouvrirMesures() {
+  const record = recordCourant();
+  if (!record || state.enreg) return;
+  const mesures = record.mesures || {};
+  const fr = (n) => (n == null ? "" : String(n).replace(".", ","));
+  $("mesures-age").value = mesures.age || "";
+  $("mesures-sexe").value = mesures.sexe || "";
+  $("mesures-lp").value = fr(mesures.lp);
+  $("mesures-lt").value = fr(mesures.lt);
+  $("mesures-ma").value = fr(mesures.ma);
+  $("mesures-info").textContent = "";
+  state.mesures = state.bague;
+  renderBague();
+}
+
+async function enregistrerMesures() {
+  const record = recordCourant();
+  if (!record || state.enreg || !state.base) return;
+  const saisie = Object.fromEntries(["age", "sexe", "lp", "lt", "ma"].map((cle) => [cle, $(`mesures-${cle}`).value]));
+  const { mesures, raison } = lireMesures(saisie);
+  if (raison) {
+    $("mesures-info").textContent = raison;
+    return;
+  }
+  const fiche = { ...record, mesures: mesures || undefined, modifie: new Date().toISOString() };
+  try {
+    await ecrire(state.base, fiche);
+  } catch {
+    $("mesures-info").textContent = "Mesures pas enregistrées. Rien n'est changé.";
+    return;
+  }
+  state.oiseaux.set(fiche.bague, fiche);
+  state.mesures = "";
+  renderBague();
+  dire(`${fiche.bague}, âge et mesures enregistrés.`);
 }
 
 function paysage() {
@@ -1258,16 +1372,13 @@ function libelleArchive(oiseau) {
 
 async function exporter() {
   const oiseaux = [...state.oiseaux.values()].sort((a, b) => a.bague.localeCompare(b.bague));
-  const files = [];
+  const zip = creerZip(new Date(), (morceaux) => [new Blob(morceaux)]);
   const rows = [];
   for (const oiseau of oiseaux) {
     for (const [vue, photo] of Object.entries(oiseau.vues || {})) {
       const chemin = `${oiseau.bague}/${vue}.jpg`;
       const pixels = new Uint8Array(await photo.blob.arrayBuffer());
-      files.push({
-        name: chemin,
-        data: tagJpeg(pixels, etiquette(oiseau.bague, oiseau.code, marqueVue(vue))),
-      });
+      zip.ajouter(chemin, tagJpeg(pixels, etiquette(oiseau.bague, oiseau.code, marqueVue(vue))));
       rows.push(ligneArchive(oiseau, {
         vue,
         fichier: chemin,
@@ -1285,10 +1396,7 @@ async function exporter() {
       if (!son?.blob) continue;
       const chemin = `${oiseau.bague}/${type}.${extensionCri(son.mime)}`;
       const octets = new Uint8Array(await son.blob.arrayBuffer());
-      files.push({
-        name: chemin,
-        data: tagAudio(octets, etiquette(oiseau.bague, oiseau.code, type === "memo" ? "MEMO" : "")),
-      });
+      zip.ajouter(chemin, tagAudio(octets, etiquette(oiseau.bague, oiseau.code, type === "memo" ? "MEMO" : "")));
       rows.push(ligneArchive(oiseau, {
         vue: type,
         fichier: chemin,
@@ -1300,24 +1408,161 @@ async function exporter() {
       }, libelleArchive(oiseau)));
     }
   }
-  if (!files.length) {
+  if (!rows.length) {
     dire("Rien à exporter.");
     return;
   }
-  files.push({ name: "index.csv", data: new TextEncoder().encode(csvIndex(rows)) });
-  const blob = new Blob(zipParts(files, new Date()), { type: "application/zip" });
-  files.length = 0;
-  const lien = document.createElement("a");
-  lien.href = URL.createObjectURL(blob);
-  lien.download = nomZip(new Date());
-  lien.click();
-  setTimeout(() => URL.revokeObjectURL(lien.href), 4000);
+  zip.ajouter("index.csv", new TextEncoder().encode(csvIndex(rows)));
+  const blob = new Blob(zip.fin(), { type: "application/zip" });
+  const nom = nomZip(new Date());
+  telecharger(blob, nom);
   localStorage.setItem(ZIP_KEY, new Date().toISOString());
   renderExport();
-  const phrase = lieuZip(lien.download, contexteNavigateur());
+  const phrase = lieuZip(nom, contexteNavigateur());
   $("zip-lieu").hidden = false;
   $("zip-lieu").textContent = phrase;
-  dire(`${lien.download} enregistré. L'endroit est écrit sous le bouton, dans Export.`);
+  dire(`${nom} enregistré. L'endroit est écrit sous le bouton, dans Export.`);
+}
+
+// Copie réduite, sans EXIF ni étiquette : l'étiquette du JPEG gardé contient l'espèce.
+// Le cadre est pris dans l'original : une photo recadrée garde le détail pour le zoom.
+async function photoPourFiche({ blob, cadre }) {
+  const bitmap = await bitmapDepuis(blob, blob.type);
+  try {
+    const canvas = document.createElement("canvas");
+    const zone = zoneCadre(cadre, bitmap.width, bitmap.height);
+    canvas.width = Math.min(REGLAGE_FICHES.largeur, zone.w);
+    canvas.height = Math.round((canvas.width * zone.h) / zone.w);
+    const ctx = canvas.getContext("2d", { alpha: false });
+    if (!ctx) throw new Error("canvas");
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(bitmap, zone.x, zone.y, zone.w, zone.h, 0, 0, canvas.width, canvas.height);
+    const data = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", REGLAGE_FICHES.qualite));
+    if (!data) throw new Error("jpeg");
+    return { data, w: canvas.width, h: canvas.height };
+  } finally {
+    bitmap.close();
+  }
+}
+
+function ouvrirRecadrage(bague, vue) {
+  const prise = state.oiseaux.get(bague)?.vues?.[vue];
+  if (!prise?.blob || state.fichesEnCours) return;
+  state.recadrage = { bague, vue, cadre: prise.cadre || PHOTO_ENTIERE, url: URL.createObjectURL(prise.blob), doigts: new Map() };
+  $("recadrage-titre").textContent = `${bague}, ${VUES[vue].label}`;
+  $("recadrage-img").src = state.recadrage.url;
+  $("recadrage").hidden = false;
+  bouger({});
+  $("recadrage-zoom").focus();
+}
+
+function fermerRecadrage() {
+  if (!state.recadrage) return;
+  const { bague, vue, url } = state.recadrage;
+  state.recadrage = null;
+  $("recadrage").hidden = true;
+  $("recadrage-img").removeAttribute("src");
+  URL.revokeObjectURL(url);
+  renderFiches();
+  document.querySelector(`[data-recadrer="${CSS.escape(bague)}"][data-vue="${vue}"]`)?.focus();
+}
+
+function bouger(geste) {
+  const r = state.recadrage;
+  r.cadre = bougerCadre(r.cadre, geste);
+  $("recadrage-img").style.cssText = styleCadre(r.cadre);
+  $("recadrage-zoom").value = 1 / r.cadre.c;
+}
+
+// Un doigt glisse la photo, deux doigts l'agrandissent autour de leur milieu.
+function glisserCadre(event) {
+  const doigts = state.recadrage?.doigts;
+  if (!doigts?.has(event.pointerId)) return;
+  const base = $("recadrage-cadre").getBoundingClientRect();
+  const mesure = () => {
+    const [a, b = a] = [...doigts.values()];
+    return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, ecart: Math.hypot(a.x - b.x, a.y - b.y) };
+  };
+  const avant = mesure();
+  doigts.set(event.pointerId, { x: event.clientX, y: event.clientY });
+  const apres = mesure();
+  bouger({
+    zoom: avant.ecart > 0 && apres.ecart > 0 ? apres.ecart / avant.ecart : 1,
+    px: (avant.x - base.left) / base.width,
+    py: (avant.y - base.top) / base.height,
+    dx: (apres.x - avant.x) / base.width,
+    dy: (apres.y - avant.y) / base.height,
+  });
+}
+
+// Le cadre reste à côté de la photo : l'original et le ZIP ne changent pas.
+async function garderCadre() {
+  if (!state.recadrage) return;
+  const { bague, vue, cadre } = state.recadrage;
+  const record = state.oiseaux.get(bague);
+  const avant = record.vues[vue];
+  const { cadre: ancien, ...prise } = avant;
+  record.vues[vue] = cadre.c > 0.995 ? prise : { ...prise, cadre };
+  try {
+    await ecrire(state.base, record);
+  } catch {
+    record.vues[vue] = avant;
+    dire("Cadre pas enregistré. La mémoire est peut-être pleine.");
+  }
+  fermerRecadrage();
+}
+
+async function creerFiches() {
+  if (!state.fiches || state.fichesEnCours) return;
+  const choisies = fichesPossibles([...state.oiseaux.values()])
+    .filter((oiseau) => state.fiches.has(oiseau.bague))
+    .sort((a, b) => a.bague.localeCompare(b.bague));
+  if (!choisies.length) return;
+  state.fichesEnCours = true;
+  $("fiches-lieu").hidden = true;
+  renderFiches();
+  const illisibles = [];
+  try {
+    const pdf = creerPdf(new Date());
+    let pages = 0;
+    for (const oiseau of choisies) {
+      const photos = [];
+      for (const vue of vuesOrdonnees(oiseau)) {
+        try {
+          photos.push(await photoPourFiche(oiseau.vues[vue]));
+        } catch {
+          illisibles.push(`${oiseau.bague} ${VUES[vue].label.toLowerCase()}`);
+        }
+      }
+      if (!photos.length) continue;
+      pdf.page({ date: dateCapture(oiseau), mesures: oiseau.mesures, reponse: reponse(oiseau, libelleArchive(oiseau)), photos });
+      pages += 1;
+      $("fiches-info").textContent = `Fiche ${pages} sur ${choisies.length}.`;
+    }
+    if (!pages) {
+      dire("Aucune photo lisible. Pas de PDF.");
+      return;
+    }
+    const nom = nomFiches(new Date());
+    telecharger(new Blob(pdf.fin(), { type: "application/pdf" }), nom);
+    const manque = illisibles.length ? ` Photos illisibles, laissées de côté : ${illisibles.join(", ")}.` : "";
+    $("fiches-lieu").textContent = `${pluriel(pages, "fiche", "fiches")}.${manque} ${lieuZip(nom, contexteNavigateur())}`;
+    $("fiches-lieu").hidden = false;
+    dire(`${nom} enregistré.`);
+  } catch {
+    dire("Le PDF n'a pas pu être créé. Essaie avec moins d'oiseaux.");
+  } finally {
+    state.fichesEnCours = false;
+    renderFiches();
+  }
+}
+
+function telecharger(blob, nom) {
+  const lien = document.createElement("a");
+  lien.href = URL.createObjectURL(blob);
+  lien.download = nom;
+  lien.click();
+  setTimeout(() => URL.revokeObjectURL(lien.href), 4000);
 }
 
 function contexteNavigateur() {
@@ -1388,6 +1633,12 @@ function brancher() {
     $("correction-bague").blur();
     corriger();
   });
+  $("mesures").addEventListener("click", ouvrirMesures);
+  $("mesures-non").addEventListener("click", () => {
+    state.mesures = "";
+    renderBague();
+  });
+  $("mesures-oui").addEventListener("click", enregistrerMesures);
   $("effacer-une").addEventListener("click", async () => {
     if (!state.bague || !state.oiseaux.has(state.bague)) return;
     if (!confirm(`Effacer ${state.bague} ?`)) return;
@@ -1415,6 +1666,54 @@ function brancher() {
     onglet("bague");
   });
   $("zip").addEventListener("click", exporter);
+  $("fiches").addEventListener("click", () => {
+    state.fiches = new Set(fichesPossibles([...state.oiseaux.values()]).map((oiseau) => oiseau.bague));
+    $("fiches-lieu").hidden = true;
+    renderFiches();
+  });
+  $("fiches-non").addEventListener("click", () => {
+    state.fiches = null;
+    renderFiches();
+  });
+  $("fiches-tout").addEventListener("click", () => {
+    const toutes = fichesPossibles([...state.oiseaux.values()]).map((oiseau) => oiseau.bague);
+    state.fiches = new Set(toutes.every((bague) => state.fiches.has(bague)) ? [] : toutes);
+    renderFiches();
+  });
+  $("fiches-liste").addEventListener("click", (event) => {
+    const vignette = event.target.closest("[data-recadrer]");
+    if (vignette) {
+      ouvrirRecadrage(vignette.dataset.recadrer, vignette.dataset.vue);
+      return;
+    }
+    const bague = event.target.closest("[data-fiche]")?.dataset.fiche;
+    if (!bague || state.fichesEnCours) return;
+    if (!state.fiches.delete(bague)) state.fiches.add(bague);
+    renderFiches();
+  });
+  $("fiches-oui").addEventListener("click", creerFiches);
+  $("recadrage-non").addEventListener("click", fermerRecadrage);
+  $("recadrage-oui").addEventListener("click", garderCadre);
+  $("recadrage-entiere").addEventListener("click", () => bouger({ zoom: 1 / ZOOM_MAX }));
+  $("recadrage-zoom").addEventListener("input", () => bouger({ zoom: $("recadrage-zoom").value * state.recadrage.cadre.c }));
+  $("recadrage").addEventListener("keydown", (event) => {
+    if (event.key === "Escape") fermerRecadrage();
+  });
+  const cadre = $("recadrage-cadre");
+  cadre.addEventListener("pointerdown", (event) => {
+    if (state.recadrage.doigts.size === 2) return;
+    cadre.setPointerCapture(event.pointerId);
+    state.recadrage.doigts.set(event.pointerId, { x: event.clientX, y: event.clientY });
+  });
+  cadre.addEventListener("pointermove", glisserCadre);
+  for (const fin of ["pointerup", "pointercancel"]) {
+    cadre.addEventListener(fin, (event) => state.recadrage?.doigts.delete(event.pointerId));
+  }
+  cadre.addEventListener("wheel", (event) => {
+    event.preventDefault();
+    const base = cadre.getBoundingClientRect();
+    bouger({ zoom: Math.exp(-event.deltaY / 600), px: (event.clientX - base.left) / base.width, py: (event.clientY - base.top) / base.height });
+  }, { passive: false });
   $("effacer").addEventListener("click", async () => {
     if (!state.oiseaux.size) return;
     if (!await demanderEffacementTotal()) return;
@@ -1601,6 +1900,9 @@ function arreterSon() {
 }
 
 async function demarrer() {
+  for (const [id, valeurs] of [["mesures-age", AGES], ["mesures-sexe", SEXES]]) {
+    $(id).innerHTML = ["", ...valeurs].map((valeur) => `<option value="${esc(valeur)}">${esc(valeur || "non noté")}</option>`).join("");
+  }
   brancher();
   appliquerSoleil(localStorage.getItem(SOLEIL_KEY) === "1");
   garderEveille();
@@ -1623,6 +1925,11 @@ async function demarrer() {
     state.byCode = new Map(state.list.map((espece) => [espece.c, espece]));
   } catch {
     dire("Liste des codes pas chargée.");
+  }
+  try {
+    state.tailles = await (await fetch("./bagues.json")).json();
+  } catch {
+    dire("Tailles de bagues pas chargées.");
   }
   try {
     state.base = await ouvrirBase();

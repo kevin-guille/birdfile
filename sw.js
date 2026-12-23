@@ -1,10 +1,12 @@
-const VERSION = "birdfile-28";
+const VERSION = "birdfile-29";
 const FICHIERS = [
   "./index.html",
   "./app.js",
   "./app.css",
   "./logic.js",
+  "./entrainement.js",
   "./especes.json",
+  "./bagues.json",
   "./manifest.webmanifest",
   "./icon-192.png",
   "./icon-512.png",
